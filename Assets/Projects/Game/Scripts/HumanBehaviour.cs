@@ -94,6 +94,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         nextAttackAt = Time.time + attackDuration + attackCooldown;
         BeginTimedAction(HumanActionState.Attacking, attackDuration);
         SetAnimatorTrigger(attackTrigger);
+        Debug.Log($"[TEMP][HumanBehaviour] {name}: Attack started", this);
         OnAttackStarted();
         return true;
     }
@@ -107,6 +108,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
             BeginAction(HumanActionState.Guarding);
             SetAnimatorBool(guardBool, true);
+            Debug.Log($"[TEMP][HumanBehaviour] {name}: Guard started", this);
             OnGuardChanged(true);
             return true;
         }
@@ -115,6 +117,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             return false;
 
         SetAnimatorBool(guardBool, false);
+        Debug.Log($"[TEMP][HumanBehaviour] {name}: Guard ended", this);
         OnGuardChanged(false);
         FinishCurrentAction(HumanActionState.Idle);
         return true;
