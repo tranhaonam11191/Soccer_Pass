@@ -1,0 +1,120 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// Converts player gestures into the shared HumanBehaviour command surface.
+/// Tap attacks, hold guards, horizontal swipe steps, and a fast flick dodges.
+/// </summary>
+public class PlayerController : HumanBehaviour
+{
+    [Header("Touch / pointer gestures")]
+    [SerializeField, Min(0.05f)] private float maxTapDuration = 0.3f;
+    [SerializeField, Min(0.05f)] private float holdDuration = 0.35f;
+    [SerializeField, Min(0f)] private float tapMovementTolerance = 30f;
+    [SerializeField, Min(0f)] private float minimumSwipeDistance = 80f;
+    [SerializeField, Min(0f)] private float dodgeVelocityThreshold = 900f;
+    [SerializeField, Range(0f, 1f)] private float horizontalSwipeDominance = 0.65f;
+
+    private bool pointerActive;
+    private bool pointerGuarding;
+    private float pointerStartedAt;
+    private Vector2 pointerStartPosition;
+
+    protected override void Update()
+    {
+        base.Update();
+        ReadPointer();
+        ReadKeyboardFallback();
+    }
+
+    private void ReadPointer()
+    {
+        Pointer pointer = Pointer.current;
+        if (pointer == null)
+            return;
+
+        Vector2 position = pointer.position.ReadValue();
+
+        if (pointer.press.wasPressedThisFrame)
+        {
+            pointerActive = true;
+            pointerGuarding = false;
+            pointerStartedAt = Time.unscaledTime;
+            pointerStartPosition = position;
+        }
+
+        if (!pointerActive)
+            return;
+
+        Vector2 delta = position - pointerStartPosition;
+        float elapsed = Time.unscaledTime - pointerStartedAt;
+
+        if (pointer.press.isPressed && !pointerGuarding &&
+            elapsed >= holdDuration && delta.magnitude <= tapMovementTolerance)
+        {
+            pointerGuarding = SetGuard(true);
+        }
+
+        if (!pointer.press.wasReleasedThisFrame)
+            return;
+
+        if (pointerGuarding)
+        {
+            SetGuard(false);
+        }
+        else
+        {
+            ResolveReleasedGesture(delta, elapsed);
+        }
+
+        pointerActive = false;
+        pointerGuarding = false;
+    }
+
+    private void ResolveReleasedGesture(Vector2 delta, float duration)
+    {
+        float distance = delta.magnitude;
+        float horizontalRatio = distance > 0f ? Mathf.Abs(delta.x) / distance : 0f;
+
+        if (distance >= minimumSwipeDistance && horizontalRatio >= horizontalSwipeDominance)
+        {
+            LateralDirection direction = delta.x < 0f ? LateralDirection.Left : LateralDirection.Right;
+            float velocity = Mathf.Abs(delta.x) / Mathf.Max(duration, 0.01f);
+
+            if (velocity >= dodgeVelocityThreshold)
+                TryDodge(direction);
+            else
+                TrySideStep(direction);
+
+            return;
+        }
+
+        if (duration <= maxTapDuration && distance <= tapMovementTolerance)
+            TryAttack();
+    }
+
+    private void ReadKeyboardFallback()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null)
+            return;
+
+        if (keyboard.jKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame)
+            TryAttack();
+
+        if (keyboard.kKey.wasPressedThisFrame)
+            SetGuard(true);
+        if (keyboard.kKey.wasReleasedThisFrame)
+            SetGuard(false);
+
+        if (keyboard.aKey.wasPressedThisFrame)
+            TrySideStep(LateralDirection.Left);
+        if (keyboard.dKey.wasPressedThisFrame)
+            TrySideStep(LateralDirection.Right);
+
+        if (keyboard.qKey.wasPressedThisFrame)
+            TryDodge(LateralDirection.Left);
+        if (keyboard.eKey.wasPressedThisFrame)
+            TryDodge(LateralDirection.Right);
+    }
+}
