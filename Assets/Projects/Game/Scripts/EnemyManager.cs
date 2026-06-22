@@ -1,0 +1,252 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+[Serializable]
+public sealed class EnemyDifficultySettings
+{
+    [SerializeField, Min(0f)] private float enemyAttackInterval = 1.5f;
+    [SerializeField, Min(1)] private int playerAttacksBeforeGuard = 2;
+    [SerializeField, Min(0.01f)] private float guardDuration = 0.65f;
+
+    public float EnemyAttackInterval => Mathf.Max(0f, enemyAttackInterval);
+    public int PlayerAttacksBeforeGuard => Mathf.Max(1, playerAttacksBeforeGuard);
+    public float GuardDuration => Mathf.Max(0.01f, guardDuration);
+
+    public void Configure(float attackInterval, int attacksBeforeGuard, float defenceDuration)
+    {
+        enemyAttackInterval = Mathf.Max(0f, attackInterval);
+        playerAttacksBeforeGuard = Mathf.Max(1, attacksBeforeGuard);
+        guardDuration = Mathf.Max(0.01f, defenceDuration);
+    }
+}
+
+/// <summary>
+/// Coordinates every enemy fighting the player. It limits simultaneous attackers
+/// and translates difficulty values into attack cadence and defensive reactions.
+/// </summary>
+public sealed class EnemyManager : MonoBehaviour
+{
+    [SerializeField, Min(1)] private int maxConcurrentAttackers = 1;
+    [SerializeField] private EnemyDifficultySettings difficulty = new EnemyDifficultySettings();
+    [SerializeField] private PlayerController player;
+
+    public int MaxConcurrentAttackers => Mathf.Max(1, maxConcurrentAttackers);
+    public int ActiveAttackerCount => activeAttackers.Count;
+    public EnemyDifficultySettings Difficulty => difficulty;
+
+    private readonly List<EnemyBehaviour> enemies = new List<EnemyBehaviour>();
+    private readonly HashSet<EnemyBehaviour> activeAttackers = new HashSet<EnemyBehaviour>();
+    private readonly Dictionary<EnemyBehaviour, float> nextAttackAllowedAt =
+        new Dictionary<EnemyBehaviour, float>();
+
+    private int observedPlayerAttacks;
+    private PlayerController subscribedPlayer;
+
+    private void Awake()
+    {
+        if (player == null)
+            player = FindAnyObjectByType<PlayerController>();
+
+        RegisterExistingEnemies();
+    }
+
+    private void OnEnable()
+    {
+        BindPlayer();
+        RegisterExistingEnemies();
+    }
+
+    private void OnDisable()
+    {
+        UnbindPlayer();
+        activeAttackers.Clear();
+    }
+
+    public void ConfigureDifficulty(
+        float enemyAttackInterval,
+        int playerAttacksBeforeGuard,
+        float guardDuration)
+    {
+        if (difficulty == null)
+            difficulty = new EnemyDifficultySettings();
+
+        difficulty.Configure(enemyAttackInterval, playerAttacksBeforeGuard, guardDuration);
+        observedPlayerAttacks = 0;
+    }
+
+    public void SetMaxConcurrentAttackers(int count)
+    {
+        maxConcurrentAttackers = Mathf.Max(1, count);
+    }
+
+    public void SetPlayer(PlayerController newPlayer)
+    {
+        UnbindPlayer();
+        player = newPlayer;
+        BindPlayer();
+
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            if (enemies[i] != null)
+                enemies[i].SetTarget(player);
+        }
+    }
+
+    public void RegisterEnemy(EnemyBehaviour enemy)
+    {
+        if (enemy == null)
+            return;
+
+        if (!enemies.Contains(enemy))
+            enemies.Add(enemy);
+
+        enemy.AssignManager(this);
+
+        if (player != null)
+            enemy.SetTarget(player);
+    }
+
+    public void UnregisterEnemy(EnemyBehaviour enemy)
+    {
+        if (enemy == null)
+            return;
+
+        enemies.Remove(enemy);
+        activeAttackers.Remove(enemy);
+        nextAttackAllowedAt.Remove(enemy);
+        enemy.ClearManager(this);
+    }
+
+    public bool TryBeginAttack(EnemyBehaviour enemy)
+    {
+        if (!isActiveAndEnabled || enemy == null)
+            return false;
+
+        RegisterEnemy(enemy);
+        CleanupAttackers();
+
+        if (activeAttackers.Contains(enemy) ||
+            activeAttackers.Count >= MaxConcurrentAttackers)
+        {
+            return false;
+        }
+
+        float allowedAt;
+        if (nextAttackAllowedAt.TryGetValue(enemy, out allowedAt) && Time.time < allowedAt)
+            return false;
+
+        activeAttackers.Add(enemy);
+
+        if (enemy.TryAttack())
+            return true;
+
+        activeAttackers.Remove(enemy);
+        return false;
+    }
+
+    public void NotifyAttackFinished(EnemyBehaviour enemy)
+    {
+        if (enemy == null)
+            return;
+
+        activeAttackers.Remove(enemy);
+        nextAttackAllowedAt[enemy] = Time.time + GetDifficulty().EnemyAttackInterval;
+    }
+
+    public void NotifyPlayerAttack()
+    {
+        observedPlayerAttacks++;
+        if (observedPlayerAttacks < GetDifficulty().PlayerAttacksBeforeGuard)
+            return;
+
+        observedPlayerAttacks = 0;
+        EnemyBehaviour defender = FindClosestIdleEnemy();
+
+        if (defender != null)
+            defender.TryGuardFor(GetDifficulty().GuardDuration);
+    }
+
+    private void BindPlayer()
+    {
+        if (player == null)
+            player = FindAnyObjectByType<PlayerController>();
+
+        if (subscribedPlayer == player)
+            return;
+
+        UnbindPlayer();
+        subscribedPlayer = player;
+
+        if (subscribedPlayer != null)
+            subscribedPlayer.ActionStarted += HandlePlayerActionStarted;
+    }
+
+    private void UnbindPlayer()
+    {
+        if (subscribedPlayer != null)
+            subscribedPlayer.ActionStarted -= HandlePlayerActionStarted;
+
+        subscribedPlayer = null;
+    }
+
+    private void HandlePlayerActionStarted(HumanActionState action)
+    {
+        if (action != HumanActionState.Attacking)
+            return;
+
+        NotifyPlayerAttack();
+    }
+
+    private EnemyBehaviour FindClosestIdleEnemy()
+    {
+        EnemyBehaviour closest = null;
+        float closestDistance = float.PositiveInfinity;
+        Vector3 origin = player != null ? player.transform.position : Vector3.zero;
+
+        for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            EnemyBehaviour enemy = enemies[i];
+
+            if (enemy == null)
+            {
+                enemies.RemoveAt(i);
+                continue;
+            }
+
+            if (!enemy.isActiveAndEnabled || enemy.CurrentState != HumanActionState.Idle)
+                continue;
+
+            float distance = (enemy.transform.position - origin).sqrMagnitude;
+            if (distance >= closestDistance)
+                continue;
+
+            closest = enemy;
+            closestDistance = distance;
+        }
+
+        return closest;
+    }
+
+    private void RegisterExistingEnemies()
+    {
+        EnemyBehaviour[] existingEnemies = FindObjectsByType<EnemyBehaviour>();
+
+        for (int i = 0; i < existingEnemies.Length; i++)
+            RegisterEnemy(existingEnemies[i]);
+    }
+
+    private void CleanupAttackers()
+    {
+        activeAttackers.RemoveWhere(
+            enemy => enemy == null || enemy.CurrentState != HumanActionState.Attacking);
+    }
+
+    private EnemyDifficultySettings GetDifficulty()
+    {
+        if (difficulty == null)
+            difficulty = new EnemyDifficultySettings();
+
+        return difficulty;
+    }
+}

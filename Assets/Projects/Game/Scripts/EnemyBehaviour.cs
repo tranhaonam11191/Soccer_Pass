@@ -8,6 +8,7 @@ public class EnemyBehaviour : HumanBehaviour
 {
     [Header("Target")]
     [SerializeField] private HumanBehaviour target;
+    [SerializeField] private EnemyManager manager;
     [SerializeField] private bool autoAcquirePlayer = true;
     [SerializeField, Min(0f)] private float engagementRange = 4f;
     [SerializeField, Min(0f)] private float turnSpeed = 540f;
@@ -23,6 +24,7 @@ public class EnemyBehaviour : HumanBehaviour
     [SerializeField, Min(0f)] private float sideStepWeight = 0.25f;
 
     public HumanBehaviour Target => target;
+    public EnemyManager Manager => manager;
     public bool BehaviourEnabled => behaviourEnabled;
 
     private float nextDecisionAt;
@@ -39,7 +41,22 @@ public class EnemyBehaviour : HumanBehaviour
     protected override void OnEnable()
     {
         base.OnEnable();
+
+        if (manager == null)
+            manager = FindAnyObjectByType<EnemyManager>();
+
+        if (manager != null)
+            manager.RegisterEnemy(this);
+
         ScheduleNextDecision();
+    }
+
+    protected override void OnDisable()
+    {
+        if (manager != null)
+            manager.UnregisterEnemy(this);
+
+        base.OnDisable();
     }
 
     protected override void Update()
@@ -87,6 +104,23 @@ public class EnemyBehaviour : HumanBehaviour
         target = newTarget;
     }
 
+    public bool TryManagedAttack()
+    {
+        if (manager != null)
+            return manager.TryBeginAttack(this);
+
+        return TryAttack();
+    }
+
+    public bool TryGuardFor(float duration)
+    {
+        if (!SetGuard(true))
+            return false;
+
+        guardEndsAt = Time.time + Mathf.Max(0.01f, duration);
+        return true;
+    }
+
     public void SetBehaviourEnabled(bool active)
     {
         behaviourEnabled = active;
@@ -120,15 +154,14 @@ public class EnemyBehaviour : HumanBehaviour
 
         if (roll < attackWeight)
         {
-            TryAttack();
+            TryManagedAttack();
             return;
         }
 
         roll -= attackWeight;
         if (roll < guardWeight)
         {
-            if (SetGuard(true))
-                guardEndsAt = Time.time + RandomInRange(guardDuration);
+            TryGuardFor(RandomInRange(guardDuration));
 
             return;
         }
@@ -138,6 +171,25 @@ public class EnemyBehaviour : HumanBehaviour
             : LateralDirection.Right;
 
         TrySideStep(direction);
+    }
+
+    protected override void OnActionCompleted(HumanActionState completedAction)
+    {
+        base.OnActionCompleted(completedAction);
+
+        if (completedAction == HumanActionState.Attacking && manager != null)
+            manager.NotifyAttackFinished(this);
+    }
+
+    internal void AssignManager(EnemyManager newManager)
+    {
+        manager = newManager;
+    }
+
+    internal void ClearManager(EnemyManager currentManager)
+    {
+        if (manager == currentManager)
+            manager = null;
     }
 
     protected virtual void FaceTarget()
