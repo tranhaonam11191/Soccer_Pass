@@ -200,7 +200,7 @@ namespace ScreenMgr.Editors
 
             if (DrawContentFittedButton("Edit"))
             {
-                AssetDatabase.OpenAsset(refrenceLoader.LoadObjectFromResources().GetInstanceID());
+                AssetDatabase.OpenAsset(refrenceLoader.LoadObjectFromResources());
             }
 
             if (ScreenManager.defaultScreen == screenName && DrawContentFittedButton("Clear Default"))
