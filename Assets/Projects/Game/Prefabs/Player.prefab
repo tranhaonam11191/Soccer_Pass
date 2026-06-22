@@ -83,6 +83,13 @@ MonoBehaviour:
   attackCooldown: 0.15
   sideStepDuration: 0.2
   dodgeDuration: 0.28
+  maxHealth: 20
+  resetHealthOnEnable: 1
+  attackDamage: 1
+  attackRange: 2
+  minimumAttackDot: 0
+  automaticHitDelay: 0.15
+  useAutomaticAttackHit: 1
   sideStepDistance: 0.8
   dodgeDistance: 2.2
   attackTrigger: Attack

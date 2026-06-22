@@ -18,6 +18,13 @@ public enum LateralDirection
     Right = 1
 }
 
+public enum HumanFaction
+{
+    Neutral,
+    Player,
+    Enemy
+}
+
 /// <summary>
 /// Shared command surface for player, AI, replay, and network-controlled humans.
 /// </summary>
@@ -48,6 +55,17 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [SerializeField, Min(0.01f)] private float sideStepDuration = 0.2f;
     [SerializeField, Min(0.01f)] private float dodgeDuration = 0.28f;
 
+    [Header("Health")]
+    [SerializeField, Min(1)] private int maxHealth = 10;
+    [SerializeField] private bool resetHealthOnEnable = true;
+
+    [Header("Attack hit")]
+    [SerializeField, Min(1)] private int attackDamage = 1;
+    [SerializeField, Min(0f)] private float attackRange = 2f;
+    [SerializeField, Range(-1f, 1f)] private float minimumAttackDot = 0f;
+    [SerializeField, Min(0f)] private float automaticHitDelay = 0.15f;
+    [SerializeField] private bool useAutomaticAttackHit = true;
+
     [Header("Lateral movement")]
     [SerializeField, Min(0f)] private float sideStepDistance = 0.8f;
     [SerializeField, Min(0f)] private float dodgeDistance = 2.2f;
@@ -60,20 +78,32 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [SerializeField] private string lateralDirectionFloat = "LateralDirection";
 
     public HumanActionState CurrentState { get; private set; } = HumanActionState.Idle;
+    public virtual HumanFaction Faction => HumanFaction.Neutral;
+    public int MaxHealth => Mathf.Max(1, maxHealth);
+    public int CurrentHealth { get; private set; }
+    public bool IsDead => CurrentHealth <= 0;
     public bool IsGuarding => CurrentState == HumanActionState.Guarding;
     public bool IsBusy => CurrentState != HumanActionState.Idle && CurrentState != HumanActionState.Guarding;
 
     public event Action<HumanActionState> ActionStarted;
     public event Action<HumanActionState> ActionFinished;
+    public event Action<int, int> HealthChanged;
+    public event Action<HumanBehaviour, int> Damaged;
+    public event Action<HumanBehaviour> AttackBlocked;
+    public event Action Died;
 
     private float actionEndsAt;
     private float nextAttackAt;
     private float remainingLateralDistance;
     private float lateralSpeed;
     private LateralDirection lateralDirection;
+    private float automaticHitAt;
+    private bool attackHitResolved;
 
     protected virtual void Awake()
     {
+        CurrentHealth = MaxHealth;
+
         if (animator == null)
             animator = GetComponentInChildren<Animator>();
 
@@ -93,10 +123,86 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
         nextAttackAt = Time.time + attackDuration + attackCooldown;
         BeginTimedAction(HumanActionState.Attacking, attackDuration);
+        attackHitResolved = false;
+        automaticHitAt = Time.time + automaticHitDelay;
         SetAnimatorTrigger(attackTrigger);
         Debug.Log($"[TEMP][HumanBehaviour] {name}: Attack started", this);
         OnAttackStarted();
         return true;
+    }
+
+    public virtual bool TakeDamage(int amount = 1, HumanBehaviour source = null)
+    {
+        amount = Mathf.Max(0, amount);
+        if (amount == 0 || IsDead)
+            return false;
+
+        if (IsGuarding)
+        {
+            AttackBlocked?.Invoke(source);
+            OnAttackBlocked(source);
+            return false;
+        }
+
+        CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
+        HealthChanged?.Invoke(CurrentHealth, MaxHealth);
+        Damaged?.Invoke(source, amount);
+        OnDamageTaken(source, amount);
+
+        if (CurrentHealth == 0)
+        {
+            attackHitResolved = true;
+            Interrupt(HumanActionState.Disabled);
+            Died?.Invoke();
+            OnDied(source);
+        }
+
+        return true;
+    }
+
+    public virtual int Heal(int amount)
+    {
+        if (amount <= 0 || IsDead)
+            return 0;
+
+        int previousHealth = CurrentHealth;
+        CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth + amount);
+
+        if (CurrentHealth != previousHealth)
+            HealthChanged?.Invoke(CurrentHealth, MaxHealth);
+
+        return CurrentHealth - previousHealth;
+    }
+
+    public void ResetHealth()
+    {
+        CurrentHealth = MaxHealth;
+        attackHitResolved = true;
+
+        if (CurrentState == HumanActionState.Disabled)
+            CurrentState = HumanActionState.Idle;
+
+        HealthChanged?.Invoke(CurrentHealth, MaxHealth);
+    }
+
+    /// <summary>
+    /// Can be called by an animation event on the exact impact frame. Disable
+    /// useAutomaticAttackHit when animation events become the source of truth.
+    /// </summary>
+    public bool ApplyAttackHit()
+    {
+        if (CurrentState != HumanActionState.Attacking || attackHitResolved)
+            return false;
+
+        attackHitResolved = true;
+        HumanBehaviour target = FindAttackTarget();
+
+        if (target == null)
+            return false;
+
+        bool damaged = target.TakeDamage(attackDamage, this);
+        OnAttackResolved(target, damaged);
+        return damaged;
     }
 
     public virtual bool SetGuard(bool active)
@@ -169,9 +275,65 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     protected virtual void OnSideStepStarted(LateralDirection direction) { }
     protected virtual void OnDodgeStarted(LateralDirection direction) { }
     protected virtual void OnActionCompleted(HumanActionState completedAction) { }
+    protected virtual void OnDamageTaken(HumanBehaviour source, int amount) { }
+    protected virtual void OnAttackBlocked(HumanBehaviour source) { }
+    protected virtual void OnAttackResolved(HumanBehaviour target, bool damaged) { }
+    protected virtual void OnDied(HumanBehaviour killer) { }
+
+    protected virtual HumanBehaviour FindAttackTarget()
+    {
+        HumanBehaviour[] humans = FindObjectsByType<HumanBehaviour>();
+        HumanBehaviour closest = null;
+        float closestDistance = float.PositiveInfinity;
+
+        for (int i = 0; i < humans.Length; i++)
+        {
+            HumanBehaviour candidate = humans[i];
+            if (!IsValidAttackTarget(candidate))
+                continue;
+
+            float distance = (candidate.transform.position - transform.position).sqrMagnitude;
+            if (distance >= closestDistance)
+                continue;
+
+            closest = candidate;
+            closestDistance = distance;
+        }
+
+        return closest;
+    }
+
+    protected bool IsValidAttackTarget(HumanBehaviour candidate)
+    {
+        if (candidate == null || candidate == this || candidate.IsDead || !candidate.isActiveAndEnabled)
+            return false;
+
+        if (Faction != HumanFaction.Neutral && candidate.Faction == Faction)
+            return false;
+
+        Vector3 direction = candidate.transform.position - transform.position;
+        direction.y = 0f;
+
+        float range = Mathf.Max(0f, attackRange);
+        if (direction.sqrMagnitude > range * range)
+            return false;
+
+        if (direction.sqrMagnitude <= 0.0001f)
+            return true;
+
+        return Vector3.Dot(transform.forward, direction.normalized) >= minimumAttackDot;
+    }
 
     private void TickBehaviour(float deltaTime)
     {
+        if (useAutomaticAttackHit &&
+            CurrentState == HumanActionState.Attacking &&
+            !attackHitResolved &&
+            Time.time >= automaticHitAt)
+        {
+            ApplyAttackHit();
+        }
+
         if (remainingLateralDistance > 0f)
         {
             float distanceThisFrame = Mathf.Min(remainingLateralDistance, lateralSpeed * deltaTime);
@@ -218,6 +380,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     private void FinishCurrentAction(HumanActionState nextState)
     {
         HumanActionState completed = CurrentState;
+        attackHitResolved = true;
         CurrentState = nextState;
         ActionFinished?.Invoke(completed);
         OnActionCompleted(completed);
@@ -253,5 +416,8 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     protected virtual void OnEnable()
     {
         CurrentState = HumanActionState.Idle;
+
+        if (resetHealthOnEnable || CurrentHealth <= 0)
+            ResetHealth();
     }
 }

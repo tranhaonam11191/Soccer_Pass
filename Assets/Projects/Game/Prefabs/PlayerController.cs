@@ -7,6 +7,8 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class PlayerController : HumanBehaviour
 {
+    public override HumanFaction Faction => HumanFaction.Player;
+
     [Header("Touch / pointer gestures")]
     [SerializeField, Min(0.05f)] private float maxTapDuration = 0.3f;
     [SerializeField, Min(0.05f)] private float holdDuration = 0.35f;

@@ -6,6 +6,8 @@ using UnityEngine;
 /// </summary>
 public class EnemyBehaviour : HumanBehaviour
 {
+    public override HumanFaction Faction => HumanFaction.Enemy;
+
     [Header("Target")]
     [SerializeField] private HumanBehaviour target;
     [SerializeField] private EnemyManager manager;
@@ -205,6 +207,14 @@ public class EnemyBehaviour : HumanBehaviour
             transform.rotation,
             desiredRotation,
             turnSpeed * Time.deltaTime);
+    }
+
+    protected override HumanBehaviour FindAttackTarget()
+    {
+        if (IsValidAttackTarget(target))
+            return target;
+
+        return base.FindAttackTarget();
     }
 
     private void ScheduleNextDecision()
