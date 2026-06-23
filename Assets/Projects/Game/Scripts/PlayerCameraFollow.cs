@@ -18,7 +18,10 @@ public sealed class PlayerCameraFollow : MonoBehaviour
     public Quaternion RotationOffset => rotationOffset;
 
     private Vector3 followVelocity;
+    private Vector3 smoothedPlayerPosition;
+    private Quaternion smoothedPlayerRotation;
     private bool offsetInitialized;
+    private bool followStateInitialized;
 
     private void Awake()
     {
@@ -37,35 +40,40 @@ public sealed class PlayerCameraFollow : MonoBehaviour
         if (player == null)
             return;
 
-        Vector3 targetPosition = player.transform.TransformPoint(localPositionOffset);
-        Quaternion targetRotation = player.transform.rotation * rotationOffset;
+        InitializeFollowState();
 
-        transform.position = smoothTime <= 0f
-            ? targetPosition
+        smoothedPlayerPosition = smoothTime <= 0f
+            ? player.transform.position
             : Vector3.SmoothDamp(
-                transform.position,
-                targetPosition,
+                smoothedPlayerPosition,
+                player.transform.position,
                 ref followVelocity,
                 smoothTime);
 
         if (rotationSmoothTime <= 0f)
         {
-            transform.rotation = targetRotation;
+            smoothedPlayerRotation = player.transform.rotation;
         }
         else
         {
             float rotationBlend = 1f - Mathf.Exp(-Time.deltaTime / rotationSmoothTime);
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
+            smoothedPlayerRotation = Quaternion.Slerp(
+                smoothedPlayerRotation,
+                player.transform.rotation,
                 rotationBlend);
         }
+
+        Vector3 scaledOffset = Vector3.Scale(localPositionOffset, player.transform.lossyScale);
+        Vector3 cameraPosition = smoothedPlayerPosition + smoothedPlayerRotation * scaledOffset;
+        Quaternion cameraRotation = smoothedPlayerRotation * rotationOffset;
+        transform.SetPositionAndRotation(cameraPosition, cameraRotation);
     }
 
     public void SetPlayer(PlayerController newPlayer, bool recaptureOffset = false)
     {
         player = newPlayer;
         followVelocity = Vector3.zero;
+        followStateInitialized = false;
 
         if (recaptureOffset)
             offsetInitialized = false;
@@ -91,10 +99,23 @@ public sealed class PlayerCameraFollow : MonoBehaviour
         }
 
         offsetInitialized = true;
+        InitializeFollowState();
+    }
+
+    private void InitializeFollowState()
+    {
+        if (player == null || followStateInitialized)
+            return;
+
+        smoothedPlayerPosition = player.transform.position;
+        smoothedPlayerRotation = player.transform.rotation;
+        followVelocity = Vector3.zero;
+        followStateInitialized = true;
     }
 
     private void OnDisable()
     {
         followVelocity = Vector3.zero;
+        followStateInitialized = false;
     }
 }
