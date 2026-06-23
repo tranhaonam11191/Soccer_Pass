@@ -8,9 +8,9 @@ using UnityEngine;
 public class EnemyBehaviour : HumanBehaviour
 {
     public override HumanFaction Faction => HumanFaction.Enemy;
+    protected override float CombatTurnSpeed => turnSpeed;
 
     [Header("Target")]
-    [SerializeField] private HumanBehaviour target;
     [SerializeField] private EnemyManager manager;
     [SerializeField] private bool autoAcquirePlayer = true;
     [SerializeField, Min(0f)] private float engagementRange = 4f;
@@ -30,7 +30,7 @@ public class EnemyBehaviour : HumanBehaviour
     [SerializeField, Min(0f)] private float guardWeight = 0.25f;
     [SerializeField, Min(0f)] private float sideStepWeight = 0.25f;
 
-    public HumanBehaviour Target => target;
+    public HumanBehaviour Target => CombatTarget;
     public EnemyManager Manager => manager;
     public bool BehaviourEnabled => behaviourEnabled;
     public bool IsApproaching => approachTween != null && approachTween.IsActive();
@@ -44,7 +44,7 @@ public class EnemyBehaviour : HumanBehaviour
     {
         base.Awake();
 
-        if (target == null && autoAcquirePlayer)
+        if (CombatTarget == null && autoAcquirePlayer)
             AcquireTarget();
     }
 
@@ -76,16 +76,14 @@ public class EnemyBehaviour : HumanBehaviour
         if (IsDead || !behaviourEnabled)
             return;
 
-        if (target == null)
+        if (CombatTarget == null)
         {
             if (autoAcquirePlayer)
                 AcquireTarget();
 
-            if (target == null)
+            if (CombatTarget == null)
                 return;
         }
-
-        FaceTarget();
 
         if (IsApproaching)
             return;
@@ -114,10 +112,10 @@ public class EnemyBehaviour : HumanBehaviour
 
     public void SetTarget(HumanBehaviour newTarget)
     {
-        if (target != newTarget)
+        if (CombatTarget != newTarget)
             StopApproach();
 
-        target = newTarget;
+        SetCombatTarget(newTarget);
     }
 
     public bool MoveToCombatRange(HumanBehaviour newTarget, float desiredDistance)
@@ -131,7 +129,7 @@ public class EnemyBehaviour : HumanBehaviour
         SetTarget(newTarget);
         combatDistance = Mathf.Max(0f, desiredDistance);
 
-        Vector3 offset = transform.position - target.transform.position;
+        Vector3 offset = transform.position - CombatTarget.transform.position;
         offset.y = 0f;
         float currentDistance = offset.magnitude;
 
@@ -146,11 +144,11 @@ public class EnemyBehaviour : HumanBehaviour
 
         Vector3 directionFromTarget = currentDistance > 0.0001f
             ? offset / currentDistance
-            : -target.transform.forward;
+            : -CombatTarget.transform.forward;
         directionFromTarget.y = 0f;
         directionFromTarget.Normalize();
 
-        Vector3 destination = target.transform.position + directionFromTarget * combatDistance;
+        Vector3 destination = CombatTarget.transform.position + directionFromTarget * combatDistance;
         destination.y = transform.position.y;
         Vector3 travel = destination - transform.position;
         float travelDistance = travel.magnitude;
@@ -231,12 +229,12 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected virtual void AcquireTarget()
     {
-        target = FindAnyObjectByType<PlayerController>();
+        SetTarget(FindAnyObjectByType<PlayerController>());
     }
 
     protected virtual bool IsTargetInEngagementRange()
     {
-        Vector3 offset = target.transform.position - transform.position;
+        Vector3 offset = CombatTarget.transform.position - transform.position;
         offset.y = 0f;
         float allowedRange = Mathf.Min(engagementRange, combatDistance + arrivalTolerance);
         return offset.sqrMagnitude <= allowedRange * allowedRange;
@@ -290,25 +288,10 @@ public class EnemyBehaviour : HumanBehaviour
             manager = null;
     }
 
-    protected virtual void FaceTarget()
-    {
-        Vector3 direction = target.transform.position - transform.position;
-        direction.y = 0f;
-
-        if (direction.sqrMagnitude <= 0.0001f)
-            return;
-
-        Quaternion desiredRotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
-        transform.rotation = Quaternion.RotateTowards(
-            transform.rotation,
-            desiredRotation,
-            turnSpeed * Time.deltaTime);
-    }
-
     protected override HumanBehaviour FindAttackTarget()
     {
-        if (IsValidAttackTarget(target))
-            return target;
+        if (IsValidAttackTarget(CombatTarget))
+            return CombatTarget;
 
         return base.FindAttackTarget();
     }

@@ -30,6 +30,7 @@ public sealed class EnemyManager : MonoBehaviour
     public const float HumanCombatDistance = 1f;
 
     [SerializeField, Min(1)] private int maxConcurrentAttackers = 1;
+    [SerializeField, Min(0f)] private float targetSwitchAdvantage = 0.1f;
     [SerializeField] private EnemyDifficultySettings difficulty = new EnemyDifficultySettings();
     [SerializeField] private PlayerController player;
 
@@ -86,6 +87,14 @@ public sealed class EnemyManager : MonoBehaviour
             return;
         }
 
+        EnemyBehaviour closest = FindClosestLivingEnemy(out float closestDistance);
+        if (closest != null && closest != activeEnemy)
+        {
+            float activeDistance = HorizontalDistance(activeEnemy.transform.position, player.transform.position);
+            if (closestDistance + targetSwitchAdvantage < activeDistance)
+                SetActiveEnemy(closest);
+        }
+
         activeEnemy.MoveToCombatRange(player, HumanCombatDistance);
     }
 
@@ -109,6 +118,10 @@ public sealed class EnemyManager : MonoBehaviour
     public void SetPlayer(PlayerController newPlayer)
     {
         UnbindPlayer();
+
+        if (player != null)
+            player.SetCombatTarget(null);
+
         player = newPlayer;
         BindPlayer();
 
@@ -117,6 +130,9 @@ public sealed class EnemyManager : MonoBehaviour
             if (enemies[i] != null)
                 enemies[i].SetTarget(player);
         }
+
+        if (player != null)
+            player.SetCombatTarget(activeEnemy);
     }
 
     public void RegisterEnemy(EnemyBehaviour enemy)
@@ -132,8 +148,13 @@ public sealed class EnemyManager : MonoBehaviour
         if (player != null)
             enemy.SetTarget(player);
 
-        if (hasStarted && activeEnemy == null)
-            SelectClosestLivingEnemy();
+        if (hasStarted)
+        {
+            if (activeEnemy == null)
+                SelectClosestLivingEnemy();
+            else if (enemy != activeEnemy)
+                enemy.SetBehaviourEnabled(false);
+        }
     }
 
     public void UnregisterEnemy(EnemyBehaviour enemy)
@@ -285,12 +306,6 @@ public sealed class EnemyManager : MonoBehaviour
 
     private void SelectClosestLivingEnemy()
     {
-        ReleaseActiveEnemy();
-
-        EnemyBehaviour closest = null;
-        float closestDistance = float.PositiveInfinity;
-        Vector3 playerPosition = player != null ? player.transform.position : Vector3.zero;
-
         for (int i = enemies.Count - 1; i >= 0; i--)
         {
             EnemyBehaviour enemy = enemies[i];
@@ -301,21 +316,18 @@ public sealed class EnemyManager : MonoBehaviour
             }
 
             enemy.SetBehaviourEnabled(false);
-
-            if (!IsLivingEnemy(enemy))
-                continue;
-
-            Vector3 offset = enemy.transform.position - playerPosition;
-            offset.y = 0f;
-            float squaredDistance = offset.sqrMagnitude;
-            if (squaredDistance >= closestDistance)
-                continue;
-
-            closest = enemy;
-            closestDistance = squaredDistance;
         }
 
-        activeEnemy = closest;
+        SetActiveEnemy(FindClosestLivingEnemy(out _));
+    }
+
+    private void SetActiveEnemy(EnemyBehaviour newActiveEnemy)
+    {
+        if (activeEnemy == newActiveEnemy)
+            return;
+
+        ReleaseActiveEnemy();
+        activeEnemy = newActiveEnemy;
         if (activeEnemy == null)
             return;
 
@@ -323,6 +335,9 @@ public sealed class EnemyManager : MonoBehaviour
         activeEnemy.SetTarget(player);
         activeEnemy.SetBehaviourEnabled(true);
         activeEnemy.MoveToCombatRange(player, HumanCombatDistance);
+
+        if (player != null)
+            player.SetCombatTarget(activeEnemy);
     }
 
     private void ReleaseActiveEnemy()
@@ -330,8 +345,13 @@ public sealed class EnemyManager : MonoBehaviour
         if (activeEnemy == null)
             return;
 
-        activeEnemy.Died -= HandleActiveEnemyDied;
-        activeEnemy.SetBehaviourEnabled(false);
+        EnemyBehaviour releasedEnemy = activeEnemy;
+        releasedEnemy.Died -= HandleActiveEnemyDied;
+        releasedEnemy.SetBehaviourEnabled(false);
+
+        if (player != null && player.CombatTarget == releasedEnemy)
+            player.SetCombatTarget(null);
+
         activeEnemy = null;
     }
 
@@ -344,6 +364,42 @@ public sealed class EnemyManager : MonoBehaviour
     private static bool IsLivingEnemy(EnemyBehaviour enemy)
     {
         return enemy != null && enemy.isActiveAndEnabled && !enemy.IsDead;
+    }
+
+    private EnemyBehaviour FindClosestLivingEnemy(out float closestDistance)
+    {
+        EnemyBehaviour closest = null;
+        closestDistance = float.PositiveInfinity;
+        Vector3 playerPosition = player != null ? player.transform.position : Vector3.zero;
+
+        for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            EnemyBehaviour enemy = enemies[i];
+            if (enemy == null)
+            {
+                enemies.RemoveAt(i);
+                continue;
+            }
+
+            if (!IsLivingEnemy(enemy))
+                continue;
+
+            float distance = HorizontalDistance(enemy.transform.position, playerPosition);
+            if (distance >= closestDistance)
+                continue;
+
+            closest = enemy;
+            closestDistance = distance;
+        }
+
+        return closest;
+    }
+
+    private static float HorizontalDistance(Vector3 first, Vector3 second)
+    {
+        Vector3 offset = first - second;
+        offset.y = 0f;
+        return offset.magnitude;
     }
 
     private EnemyDifficultySettings GetDifficulty()

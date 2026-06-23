@@ -49,6 +49,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [Header("Optional scene references")]
     [SerializeField] private HumanModel humanModel;
     [SerializeField] private CharacterController characterController;
+    [SerializeField] private HumanBehaviour combatTarget;
 
     [Header("Action timing")]
     [SerializeField, Min(0.01f)] private float attackDuration = 0.35f;
@@ -84,6 +85,9 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     public bool IsDead => CurrentHealth <= 0;
     public bool IsGuarding => CurrentState == HumanActionState.Guarding;
     public bool IsBusy => CurrentState != HumanActionState.Idle && CurrentState != HumanActionState.Guarding;
+    public HumanBehaviour CombatTarget => combatTarget;
+
+    protected virtual float CombatTurnSpeed => float.PositiveInfinity;
 
     public event Action<HumanActionState> ActionStarted;
     public event Action<HumanActionState> ActionFinished;
@@ -113,6 +117,23 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     protected virtual void Update()
     {
         TickBehaviour();
+        FaceCombatTarget();
+    }
+
+    public virtual void SetCombatTarget(HumanBehaviour newTarget)
+    {
+        if (combatTarget == newTarget)
+            return;
+
+        if (CurrentState == HumanActionState.SideStepping ||
+            CurrentState == HumanActionState.Dodging)
+        {
+            KillLateralTween();
+            FinishCurrentAction(HumanActionState.Idle);
+        }
+
+        combatTarget = newTarget;
+        FaceCombatTarget();
     }
 
     public virtual bool TryAttack()
@@ -305,6 +326,9 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     protected virtual HumanBehaviour FindAttackTarget()
     {
+        if (IsValidAttackTarget(combatTarget))
+            return combatTarget;
+
         HumanBehaviour[] humans = FindObjectsByType<HumanBehaviour>();
         HumanBehaviour closest = null;
         float closestDistance = float.PositiveInfinity;
@@ -378,6 +402,26 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             transform.position += motion;
     }
 
+    protected void FaceCombatTarget()
+    {
+        if (combatTarget == null || combatTarget.IsDead || IsDead)
+            return;
+
+        Vector3 direction = combatTarget.transform.position - transform.position;
+        direction.y = 0f;
+        if (direction.sqrMagnitude <= 0.0001f)
+            return;
+
+        Quaternion desiredRotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
+        float turnSpeed = CombatTurnSpeed;
+        transform.rotation = float.IsPositiveInfinity(turnSpeed)
+            ? desiredRotation
+            : Quaternion.RotateTowards(
+                transform.rotation,
+                desiredRotation,
+                Mathf.Max(0f, turnSpeed) * Time.deltaTime);
+    }
+
     private void BeginTimedAction(HumanActionState state, float duration)
     {
         BeginAction(state);
@@ -400,8 +444,42 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         KillLateralTween();
         BeginAction(state);
 
-        float travelledDistance = 0f;
         float safeDuration = Mathf.Max(0.01f, duration);
+        HumanBehaviour movementTarget = combatTarget;
+        Vector3 initialOffset = movementTarget != null
+            ? transform.position - movementTarget.transform.position
+            : Vector3.zero;
+        initialOffset.y = 0f;
+        float orbitRadius = initialOffset.magnitude;
+
+        if (movementTarget != null && orbitRadius > 0.0001f)
+        {
+            // Positive Y rotation moves toward the human's left while it faces the orbit centre.
+            float targetAngle = -(int)direction * Mathf.Rad2Deg * Mathf.Max(0f, distance) / orbitRadius;
+            Tween orbitTween = DOTween.To(
+                    () => 0f,
+                    angle =>
+                    {
+                        if (movementTarget == null)
+                            return;
+
+                        Vector3 rotatedOffset = Quaternion.AngleAxis(angle, Vector3.up) * initialOffset;
+                        Vector3 desiredPosition = movementTarget.transform.position + rotatedOffset;
+                        desiredPosition.y = transform.position.y;
+                        Move(desiredPosition - transform.position);
+                        FaceCombatTarget();
+                    },
+                    targetAngle,
+                    safeDuration)
+                .SetEase(Ease.Linear)
+                .SetTarget(this)
+                .Pause();
+
+            CompleteLateralTween(orbitTween);
+            return;
+        }
+
+        float travelledDistance = 0f;
         Tween tween = DOTween.To(
                 () => travelledDistance,
                 value =>
@@ -416,6 +494,11 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             .SetTarget(this)
             .Pause();
 
+        CompleteLateralTween(tween);
+    }
+
+    private void CompleteLateralTween(Tween tween)
+    {
         tween.OnComplete(() =>
         {
             if (lateralTween != tween)
