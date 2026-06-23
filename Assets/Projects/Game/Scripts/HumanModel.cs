@@ -11,6 +11,8 @@ public abstract class HumanModel : MonoBehaviour
     public virtual void PlayAttack(int comboStep) => PlayAttack();
     public virtual void PlayHit() { }
     public virtual void PlayBlock() { }
+    public virtual void PlayKnockDown() { }
+    public virtual void PlayStandUp() { }
     public abstract void PlayDeath();
     public abstract void ResetPresentation();
 

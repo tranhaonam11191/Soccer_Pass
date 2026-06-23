@@ -11,6 +11,7 @@ public sealed class CapsuleHumanModel : HumanModel
         Idle,
         Attacking,
         Reacting,
+        KnockedDown,
         Dead
     }
 
@@ -27,6 +28,11 @@ public sealed class CapsuleHumanModel : HumanModel
     [SerializeField, Min(0f)] private float hitBackwardOffset = 0.14f;
     [SerializeField, Range(-45f, 45f)] private float hitPitch = 10f;
     [SerializeField, Range(0f, 0.5f)] private float blockScalePunch = 0.06f;
+
+    [Header("Knockdown effect")]
+    [SerializeField, Min(0.01f)] private float knockDownDuration = 0.25f;
+    [SerializeField, Min(0.01f)] private float standUpDuration = 0.35f;
+    [SerializeField, Range(-180f, 180f)] private float knockDownFallAngle = 75f;
 
     [Header("Death effect")]
     [SerializeField, Min(0f)] private float deathDuration = 0.45f;
@@ -137,6 +143,63 @@ public sealed class CapsuleHumanModel : HumanModel
             Quaternion.Euler(0f, 0f, 0f),
             Vector3.one * (1f + blockScalePunch),
             hitDuration * 0.75f);
+    }
+
+    public override void PlayKnockDown()
+    {
+        EnsureInitialized();
+
+        if (state == PresentationState.Dead)
+            return;
+
+        KillPresentationTween();
+        RestoreDefaultPose();
+        state = PresentationState.KnockedDown;
+
+        Quaternion fallenRotation = defaultLocalRotation *
+            Quaternion.Euler(0f, 0f, knockDownFallAngle);
+        Tween tween = animatedTransform
+            .DOLocalRotateQuaternion(fallenRotation, knockDownDuration)
+            .SetEase(Ease.OutQuad)
+            .SetTarget(this)
+            .Pause();
+        tween.OnComplete(() =>
+        {
+            if (presentationTween == tween)
+                presentationTween = null;
+        });
+
+        presentationTween = tween;
+        tween.Play();
+    }
+
+    public override void PlayStandUp()
+    {
+        EnsureInitialized();
+
+        if (state == PresentationState.Dead)
+            return;
+
+        KillPresentationTween();
+        state = PresentationState.Reacting;
+
+        Sequence sequence = DOTween.Sequence().Pause();
+        sequence.SetTarget(this);
+        sequence.Append(animatedTransform.DOLocalMove(defaultLocalPosition, standUpDuration).SetEase(Ease.InOutQuad));
+        sequence.Join(animatedTransform.DOLocalRotateQuaternion(defaultLocalRotation, standUpDuration).SetEase(Ease.InOutQuad));
+        sequence.Join(animatedTransform.DOScale(defaultLocalScale, standUpDuration).SetEase(Ease.InOutQuad));
+        sequence.OnComplete(() =>
+        {
+            if (presentationTween != sequence)
+                return;
+
+            presentationTween = null;
+            state = PresentationState.Idle;
+            RestoreDefaultPose();
+        });
+
+        presentationTween = sequence;
+        sequence.Play();
     }
 
     public override void ResetPresentation()

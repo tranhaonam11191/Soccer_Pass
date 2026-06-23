@@ -87,6 +87,12 @@ public sealed class EnemyManager : MonoBehaviour
             return;
         }
 
+        if (player.IsRecoveringFromKnockdown)
+        {
+            activeEnemy.StopApproach();
+            return;
+        }
+
         EnemyBehaviour closest = FindClosestLivingEnemy(out float closestDistance);
         if (closest != null && closest != activeEnemy)
         {

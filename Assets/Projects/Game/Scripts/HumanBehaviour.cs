@@ -10,6 +10,8 @@ public enum HumanActionState
     SideStepping,
     Dodging,
     Stunned,
+    KnockedDown,
+    Recovering,
     Disabled
 }
 
@@ -87,6 +89,9 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     public bool IsDead => CurrentHealth <= 0;
     public bool IsGuarding => CurrentState == HumanActionState.Guarding;
     public bool IsBusy => CurrentState != HumanActionState.Idle && CurrentState != HumanActionState.Guarding;
+    public bool IsRecoveringFromKnockdown =>
+        CurrentState == HumanActionState.KnockedDown ||
+        CurrentState == HumanActionState.Recovering;
     public HumanBehaviour CombatTarget => combatTarget;
 
     protected virtual float CombatTurnSpeed => float.PositiveInfinity;
@@ -95,6 +100,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     protected virtual float CurrentAttackCooldown => Mathf.Max(0f, attackCooldown);
     protected virtual float CurrentAutomaticHitDelay => Mathf.Max(0f, automaticHitDelay);
     protected virtual bool CanFaceCombatTarget => true;
+    protected virtual bool UsesAutomaticAttackHit => true;
 
     public event Action<HumanActionState> ActionStarted;
     public event Action<HumanActionState> ActionFinished;
@@ -106,6 +112,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     private float actionEndsAt;
     private float nextAttackAt;
     private Tween lateralTween;
+    private Tween forcedMovementTween;
     private float automaticHitAt;
     private bool attackHitResolved;
 
@@ -311,6 +318,67 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         return true;
     }
 
+    public virtual bool ApplyKnockback(
+        Vector3 direction,
+        float distance,
+        float moveDuration,
+        float downDuration,
+        float standUpDuration)
+    {
+        if (IsDead || !isActiveAndEnabled)
+            return false;
+
+        direction.y = 0f;
+        if (direction.sqrMagnitude <= 0.0001f)
+            direction = -transform.forward;
+        direction.Normalize();
+
+        Interrupt(HumanActionState.Idle);
+        BeginAction(HumanActionState.KnockedDown);
+        humanModel?.PlayKnockDown();
+
+        KillForcedMovementTween();
+        float travelledDistance = 0f;
+        Tween movement = DOTween.To(
+                () => travelledDistance,
+                value =>
+                {
+                    float delta = value - travelledDistance;
+                    travelledDistance = value;
+                    Move(direction * delta);
+                },
+                Mathf.Max(0f, distance),
+                Mathf.Max(0.01f, moveDuration))
+            .SetEase(Ease.OutQuad);
+
+        Sequence sequence = DOTween.Sequence().Pause();
+        sequence.SetTarget(this);
+        sequence.Append(movement);
+        sequence.AppendInterval(Mathf.Max(0f, downDuration));
+        sequence.AppendCallback(() =>
+        {
+            if (forcedMovementTween != sequence || IsDead)
+                return;
+
+            FinishCurrentAction(HumanActionState.Idle);
+            BeginAction(HumanActionState.Recovering);
+            humanModel?.PlayStandUp();
+        });
+        sequence.AppendInterval(Mathf.Max(0.01f, standUpDuration));
+        sequence.OnComplete(() =>
+        {
+            if (forcedMovementTween != sequence)
+                return;
+
+            forcedMovementTween = null;
+            FinishCurrentAction(HumanActionState.Idle);
+        });
+
+        forcedMovementTween = sequence;
+        sequence.Play();
+        return true;
+    }
+
     public virtual void Interrupt(HumanActionState nextState = HumanActionState.Idle)
     {
         if (CurrentState == HumanActionState.Guarding)
@@ -320,6 +388,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         }
 
         KillLateralTween();
+        KillForcedMovementTween();
         FinishCurrentAction(nextState);
     }
 
@@ -399,6 +468,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             return;
 
         if (useAutomaticAttackHit &&
+            UsesAutomaticAttackHit &&
             CurrentState == HumanActionState.Attacking &&
             !attackHitResolved &&
             Time.time >= automaticHitAt)
@@ -410,6 +480,8 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
                         CurrentState != HumanActionState.Guarding &&
                         CurrentState != HumanActionState.SideStepping &&
                         CurrentState != HumanActionState.Dodging &&
+                        CurrentState != HumanActionState.KnockedDown &&
+                        CurrentState != HumanActionState.Recovering &&
                         Time.time >= actionEndsAt;
 
         if (timedOut)
@@ -548,6 +620,15 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             tween.Kill(false);
     }
 
+    private void KillForcedMovementTween()
+    {
+        Tween tween = forcedMovementTween;
+        forcedMovementTween = null;
+
+        if (tween != null && tween.IsActive())
+            tween.Kill(false);
+    }
+
     private void BeginAction(HumanActionState state)
     {
         CurrentState = state;
@@ -569,6 +650,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             humanModel?.SetGuard(false);
 
         KillLateralTween();
+        KillForcedMovementTween();
         CurrentState = HumanActionState.Disabled;
     }
 

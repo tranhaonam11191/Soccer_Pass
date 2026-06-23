@@ -4,7 +4,8 @@ using UnityEngine;
 public enum EnemyAttackType
 {
     Normal,
-    Special
+    Special,
+    Charge
 }
 
 /// <summary>
@@ -16,9 +17,12 @@ public class EnemyBehaviour : HumanBehaviour
     public override HumanFaction Faction => HumanFaction.Enemy;
     protected override float CombatTurnSpeed => turnSpeed;
     protected override int AttackPresentationIndex =>
+        currentAttackType == EnemyAttackType.Charge ? 4 :
         currentAttackType == EnemyAttackType.Special ? 3 : 0;
     protected override float CurrentAttackDuration =>
-        currentAttackType == EnemyAttackType.Special
+        currentAttackType == EnemyAttackType.Charge
+            ? ChargeTotalDuration
+            : currentAttackType == EnemyAttackType.Special
             ? Mathf.Max(0.01f, specialAttackDuration)
             : base.CurrentAttackDuration;
     protected override float CurrentAutomaticHitDelay =>
@@ -29,13 +33,22 @@ public class EnemyBehaviour : HumanBehaviour
         CurrentState != HumanActionState.Attacking &&
         CurrentState != HumanActionState.Stunned &&
         Time.time >= facingLockedUntil;
+    protected override bool UsesAutomaticAttackHit =>
+        currentAttackType != EnemyAttackType.Charge;
 
     public override int CurrentAttackDamage =>
-        currentAttackType == EnemyAttackType.Special
+        currentAttackType == EnemyAttackType.Charge
+            ? Mathf.Max(1, chargeAttackDamage)
+            : currentAttackType == EnemyAttackType.Special
             ? Mathf.Max(1, specialAttackDamage)
             : base.CurrentAttackDamage;
     public override bool CurrentAttackCanBeBlocked =>
-        currentAttackType != EnemyAttackType.Special;
+        currentAttackType == EnemyAttackType.Normal;
+
+    private float ChargeTotalDuration =>
+        Mathf.Max(0.01f, chargeBackstepDuration) +
+        Mathf.Max(0f, chargeWindupPause) +
+        Mathf.Max(0.01f, chargeLungeDuration) + 0.05f;
 
     [Header("Target")]
     [SerializeField] private EnemyManager manager;
@@ -66,6 +79,20 @@ public class EnemyBehaviour : HumanBehaviour
     [SerializeField, Min(0.01f)] private float specialAttackDuration = 0.8f;
     [SerializeField, Min(0f)] private float specialHitDelay = 0.55f;
 
+    [Header("Charge attack")]
+    [SerializeField, Range(0f, 1f)] private float chargeAttackChance = 0.2f;
+    [SerializeField, Min(1)] private int chargeAttackDamage = 3;
+    [SerializeField, Min(0f)] private float chargeBackstepDistance = 1.5f;
+    [SerializeField, Min(0.01f)] private float chargeBackstepDuration = 0.3f;
+    [SerializeField, Min(0f)] private float chargeWindupPause = 0.15f;
+    [SerializeField, Min(0.01f)] private float chargeLungeDuration = 0.35f;
+    [SerializeField, Min(0f)] private float chargeOvershootDistance = 0.75f;
+    [SerializeField, Min(0.01f)] private float chargeHitRadius = 1.05f;
+    [SerializeField, Min(0f)] private float chargeKnockbackDistance = 2.5f;
+    [SerializeField, Min(0.01f)] private float chargeKnockbackDuration = 0.25f;
+    [SerializeField, Min(0f)] private float chargeDownDuration = 0.65f;
+    [SerializeField, Min(0.01f)] private float chargeStandUpDuration = 0.35f;
+
     public HumanBehaviour Target => CombatTarget;
     public EnemyManager Manager => manager;
     public bool BehaviourEnabled => behaviourEnabled;
@@ -76,8 +103,10 @@ public class EnemyBehaviour : HumanBehaviour
     private float guardEndsAt;
     private float combatDistance = EnemyManager.HumanCombatDistance;
     private Tween approachTween;
+    private Tween chargeTween;
     private EnemyAttackType currentAttackType;
     private float facingLockedUntil;
+    private bool chargeHitResolved;
 
     protected override void Awake()
     {
@@ -102,6 +131,8 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected override void OnDisable()
     {
+        StopChargeAttack();
+
         if (manager != null)
             manager.UnregisterEnemy(this);
 
@@ -122,6 +153,12 @@ public class EnemyBehaviour : HumanBehaviour
 
             if (CombatTarget == null)
                 return;
+        }
+
+        if (CombatTarget.IsRecoveringFromKnockdown)
+        {
+            StopApproach();
+            return;
         }
 
         if (IsApproaching)
@@ -246,9 +283,17 @@ public class EnemyBehaviour : HumanBehaviour
     public override bool TryAttack()
     {
         EnemyAttackType previousAttackType = currentAttackType;
-        currentAttackType = Random.value < specialAttackChance
-            ? EnemyAttackType.Special
-            : EnemyAttackType.Normal;
+        float roll = Random.value;
+        float safeChargeChance = Mathf.Clamp01(chargeAttackChance);
+        float safeSpecialChance = Mathf.Min(
+            Mathf.Clamp01(specialAttackChance),
+            1f - safeChargeChance);
+
+        currentAttackType = roll < safeChargeChance
+            ? EnemyAttackType.Charge
+            : roll < safeChargeChance + safeSpecialChance
+                ? EnemyAttackType.Special
+                : EnemyAttackType.Normal;
 
         if (base.TryAttack())
             return true;
@@ -328,8 +373,13 @@ public class EnemyBehaviour : HumanBehaviour
     {
         base.OnActionCompleted(completedAction);
 
-        if (completedAction == HumanActionState.Attacking && manager != null)
-            manager.NotifyAttackFinished(this);
+        if (completedAction == HumanActionState.Attacking)
+        {
+            StopChargeAttack();
+
+            if (manager != null)
+                manager.NotifyAttackFinished(this);
+        }
     }
 
     internal void AssignManager(EnemyManager newManager)
@@ -345,6 +395,9 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected override HumanBehaviour FindAttackTarget()
     {
+        if (currentAttackType == EnemyAttackType.Charge)
+            return null;
+
         float range = currentAttackType == EnemyAttackType.Special
             ? specialAttackRange
             : normalAttackRange;
@@ -361,6 +414,7 @@ public class EnemyBehaviour : HumanBehaviour
     protected override void OnDamageTaken(HumanBehaviour source, int amount)
     {
         StopApproach();
+        StopChargeAttack();
         facingLockedUntil = Time.time + Mathf.Max(0f, facingLockAfterHit);
         base.OnDamageTaken(source, amount);
     }
@@ -369,6 +423,119 @@ public class EnemyBehaviour : HumanBehaviour
     {
         facingLockedUntil = Time.time + Mathf.Max(0f, facingLockAfterHit);
         base.OnAttackBlocked(source);
+    }
+
+    protected override void OnAttackStarted()
+    {
+        base.OnAttackStarted();
+
+        if (currentAttackType == EnemyAttackType.Charge)
+            StartChargeAttack();
+    }
+
+    private void StartChargeAttack()
+    {
+        StopApproach();
+        StopChargeAttack();
+        chargeHitResolved = false;
+
+        if (CombatTarget == null || CombatTarget.IsDead)
+            return;
+
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+        forward.Normalize();
+
+        Vector3 predictedBackstepPosition = transform.position -
+            forward * Mathf.Max(0f, chargeBackstepDistance);
+        Vector3 lockedPlayerPosition = CombatTarget.transform.position;
+        Vector3 lungeOffset = lockedPlayerPosition - predictedBackstepPosition;
+        lungeOffset.y = 0f;
+        Vector3 lungeDirection = lungeOffset.sqrMagnitude > 0.0001f
+            ? lungeOffset.normalized
+            : forward;
+        float lungeDistance = lungeOffset.magnitude + Mathf.Max(0f, chargeOvershootDistance);
+
+        float backstepTravelled = 0f;
+        Tween backstep = DOTween.To(
+                () => backstepTravelled,
+                value =>
+                {
+                    float delta = value - backstepTravelled;
+                    backstepTravelled = value;
+                    Move(-forward * delta);
+                },
+                Mathf.Max(0f, chargeBackstepDistance),
+                Mathf.Max(0.01f, chargeBackstepDuration))
+            .SetEase(Ease.OutQuad);
+
+        float lungeTravelled = 0f;
+        Tween lunge = DOTween.To(
+                () => lungeTravelled,
+                value =>
+                {
+                    float delta = value - lungeTravelled;
+                    lungeTravelled = value;
+
+                    if (chargeHitResolved)
+                        return;
+
+                    Move(lungeDirection * delta);
+                    TryResolveChargeHit(lungeDirection);
+                },
+                lungeDistance,
+                Mathf.Max(0.01f, chargeLungeDuration))
+            .SetEase(Ease.InQuad);
+
+        Sequence sequence = DOTween.Sequence().Pause();
+        sequence.SetTarget(this);
+        sequence.Append(backstep);
+        sequence.AppendInterval(Mathf.Max(0f, chargeWindupPause));
+        sequence.Append(lunge);
+        sequence.OnComplete(() =>
+        {
+            if (chargeTween == sequence)
+                chargeTween = null;
+        });
+
+        chargeTween = sequence;
+        sequence.Play();
+    }
+
+    private void TryResolveChargeHit(Vector3 lungeDirection)
+    {
+        HumanBehaviour target = CombatTarget;
+        if (chargeHitResolved || target == null || target.IsDead)
+            return;
+
+        Vector3 offset = target.transform.position - transform.position;
+        offset.y = 0f;
+        float hitRadius = Mathf.Max(0.01f, chargeHitRadius);
+        if (offset.sqrMagnitude > hitRadius * hitRadius)
+            return;
+
+        chargeHitResolved = true;
+        if (!target.ReceiveAttack(this))
+            return;
+
+        Vector3 knockbackDirection = offset.sqrMagnitude > 0.0001f
+            ? offset.normalized
+            : lungeDirection;
+        target.ApplyKnockback(
+            knockbackDirection,
+            chargeKnockbackDistance,
+            chargeKnockbackDuration,
+            chargeDownDuration,
+            chargeStandUpDuration);
+    }
+
+    private void StopChargeAttack()
+    {
+        Tween tween = chargeTween;
+        chargeTween = null;
+
+        if (tween != null && tween.IsActive())
+            tween.Kill(false);
     }
 
     private void ScheduleNextDecision()
@@ -386,5 +553,6 @@ public class EnemyBehaviour : HumanBehaviour
     protected virtual void OnDestroy()
     {
         StopApproach();
+        StopChargeAttack();
     }
 }
