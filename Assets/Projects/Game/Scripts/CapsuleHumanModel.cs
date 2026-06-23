@@ -10,6 +10,7 @@ public sealed class CapsuleHumanModel : HumanModel
     {
         Idle,
         Attacking,
+        Reacting,
         Dead
     }
 
@@ -20,6 +21,12 @@ public sealed class CapsuleHumanModel : HumanModel
     [SerializeField, Min(0f)] private float attackForwardOffset = 0.18f;
     [SerializeField, Range(-45f, 45f)] private float attackPitch = -12f;
     [SerializeField, Range(0f, 0.5f)] private float attackScalePunch = 0.08f;
+
+    [Header("Hit reaction")]
+    [SerializeField, Min(0.01f)] private float hitDuration = 0.18f;
+    [SerializeField, Min(0f)] private float hitBackwardOffset = 0.14f;
+    [SerializeField, Range(-45f, 45f)] private float hitPitch = 10f;
+    [SerializeField, Range(0f, 0.5f)] private float blockScalePunch = 0.06f;
 
     [Header("Death effect")]
     [SerializeField, Min(0f)] private float deathDuration = 0.45f;
@@ -97,6 +104,24 @@ public sealed class CapsuleHumanModel : HumanModel
         sequence.Play();
     }
 
+    public override void PlayHit()
+    {
+        PlayReaction(
+            -Vector3.forward * hitBackwardOffset,
+            Quaternion.Euler(hitPitch, 0f, 0f),
+            Vector3.one,
+            hitDuration);
+    }
+
+    public override void PlayBlock()
+    {
+        PlayReaction(
+            -Vector3.forward * (hitBackwardOffset * 0.5f),
+            Quaternion.Euler(0f, 0f, 0f),
+            Vector3.one * (1f + blockScalePunch),
+            hitDuration * 0.75f);
+    }
+
     public override void ResetPresentation()
     {
         EnsureInitialized();
@@ -124,6 +149,48 @@ public sealed class CapsuleHumanModel : HumanModel
         animatedTransform.localPosition = defaultLocalPosition;
         animatedTransform.localRotation = defaultLocalRotation;
         animatedTransform.localScale = defaultLocalScale;
+    }
+
+    private void PlayReaction(
+        Vector3 localPositionOffset,
+        Quaternion localRotationOffset,
+        Vector3 scaleMultiplier,
+        float duration)
+    {
+        EnsureInitialized();
+
+        if (state == PresentationState.Dead)
+            return;
+
+        KillPresentationTween();
+        RestoreDefaultPose();
+        state = PresentationState.Reacting;
+
+        float halfDuration = Mathf.Max(0.01f, duration) * 0.5f;
+        Vector3 reactionPosition = defaultLocalPosition + localPositionOffset;
+        Quaternion reactionRotation = defaultLocalRotation * localRotationOffset;
+        Vector3 reactionScale = Vector3.Scale(defaultLocalScale, scaleMultiplier);
+
+        Sequence sequence = DOTween.Sequence().Pause();
+        sequence.SetTarget(this);
+        sequence.Append(animatedTransform.DOLocalMove(reactionPosition, halfDuration).SetEase(Ease.OutQuad));
+        sequence.Join(animatedTransform.DOLocalRotateQuaternion(reactionRotation, halfDuration).SetEase(Ease.OutQuad));
+        sequence.Join(animatedTransform.DOScale(reactionScale, halfDuration).SetEase(Ease.OutQuad));
+        sequence.Append(animatedTransform.DOLocalMove(defaultLocalPosition, halfDuration).SetEase(Ease.InQuad));
+        sequence.Join(animatedTransform.DOLocalRotateQuaternion(defaultLocalRotation, halfDuration).SetEase(Ease.InQuad));
+        sequence.Join(animatedTransform.DOScale(defaultLocalScale, halfDuration).SetEase(Ease.InQuad));
+        sequence.OnComplete(() =>
+        {
+            if (presentationTween != sequence)
+                return;
+
+            presentationTween = null;
+            state = PresentationState.Idle;
+            RestoreDefaultPose();
+        });
+
+        presentationTween = sequence;
+        sequence.Play();
     }
 
     private void KillPresentationTween()

@@ -8,6 +8,8 @@ using UnityEngine;
 public abstract class HumanModel : MonoBehaviour
 {
     public abstract void PlayAttack();
+    public virtual void PlayHit() { }
+    public virtual void PlayBlock() { }
     public abstract void PlayDeath();
     public abstract void ResetPresentation();
 

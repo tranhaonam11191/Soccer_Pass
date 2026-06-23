@@ -1,3 +1,4 @@
+using DG.Tweening;
 using UnityEngine;
 
 /// <summary>
@@ -15,6 +16,10 @@ public class EnemyBehaviour : HumanBehaviour
     [SerializeField, Min(0f)] private float engagementRange = 4f;
     [SerializeField, Min(0f)] private float turnSpeed = 540f;
 
+    [Header("Approach")]
+    [SerializeField, Min(0.01f)] private float approachSpeed = 3f;
+    [SerializeField, Min(0f)] private float arrivalTolerance = 0.05f;
+
     [Header("Decision loop")]
     [SerializeField] private bool behaviourEnabled = true;
     [SerializeField] private Vector2 decisionInterval = new Vector2(0.55f, 1.1f);
@@ -28,9 +33,12 @@ public class EnemyBehaviour : HumanBehaviour
     public HumanBehaviour Target => target;
     public EnemyManager Manager => manager;
     public bool BehaviourEnabled => behaviourEnabled;
+    public bool IsApproaching => approachTween != null && approachTween.IsActive();
 
     private float nextDecisionAt;
     private float guardEndsAt;
+    private float combatDistance = EnemyManager.HumanCombatDistance;
+    private Tween approachTween;
 
     protected override void Awake()
     {
@@ -79,6 +87,9 @@ public class EnemyBehaviour : HumanBehaviour
 
         FaceTarget();
 
+        if (IsApproaching)
+            return;
+
         if (CurrentState == HumanActionState.Guarding)
         {
             if (Time.time >= guardEndsAt)
@@ -103,7 +114,88 @@ public class EnemyBehaviour : HumanBehaviour
 
     public void SetTarget(HumanBehaviour newTarget)
     {
+        if (target != newTarget)
+            StopApproach();
+
         target = newTarget;
+    }
+
+    public bool MoveToCombatRange(HumanBehaviour newTarget, float desiredDistance)
+    {
+        if (newTarget == null || newTarget.IsDead || IsDead)
+        {
+            StopApproach();
+            return false;
+        }
+
+        SetTarget(newTarget);
+        combatDistance = Mathf.Max(0f, desiredDistance);
+
+        Vector3 offset = transform.position - target.transform.position;
+        offset.y = 0f;
+        float currentDistance = offset.magnitude;
+
+        if (currentDistance <= combatDistance + arrivalTolerance)
+        {
+            StopApproach();
+            return true;
+        }
+
+        if (IsApproaching || CurrentState != HumanActionState.Idle)
+            return false;
+
+        Vector3 directionFromTarget = currentDistance > 0.0001f
+            ? offset / currentDistance
+            : -target.transform.forward;
+        directionFromTarget.y = 0f;
+        directionFromTarget.Normalize();
+
+        Vector3 destination = target.transform.position + directionFromTarget * combatDistance;
+        destination.y = transform.position.y;
+        Vector3 travel = destination - transform.position;
+        float travelDistance = travel.magnitude;
+
+        if (travelDistance <= arrivalTolerance)
+            return true;
+
+        Vector3 travelDirection = travel / travelDistance;
+        float travelledDistance = 0f;
+        float duration = travelDistance / Mathf.Max(0.01f, approachSpeed);
+        Tween tween = DOTween.To(
+                () => travelledDistance,
+                value =>
+                {
+                    float delta = value - travelledDistance;
+                    travelledDistance = value;
+                    Move(travelDirection * delta);
+                },
+                travelDistance,
+                duration)
+            .SetEase(Ease.Linear)
+            .SetTarget(this)
+            .Pause();
+
+        tween.OnComplete(() =>
+        {
+            if (approachTween != tween)
+                return;
+
+            approachTween = null;
+            ScheduleNextDecision();
+        });
+
+        approachTween = tween;
+        tween.Play();
+        return false;
+    }
+
+    public void StopApproach()
+    {
+        Tween tween = approachTween;
+        approachTween = null;
+
+        if (tween != null && tween.IsActive())
+            tween.Kill(false);
     }
 
     public bool TryManagedAttack()
@@ -127,6 +219,9 @@ public class EnemyBehaviour : HumanBehaviour
     {
         behaviourEnabled = active;
 
+        if (!active)
+            StopApproach();
+
         if (!active && CurrentState == HumanActionState.Guarding)
             SetGuard(false);
 
@@ -143,7 +238,8 @@ public class EnemyBehaviour : HumanBehaviour
     {
         Vector3 offset = target.transform.position - transform.position;
         offset.y = 0f;
-        return offset.sqrMagnitude <= engagementRange * engagementRange;
+        float allowedRange = Mathf.Min(engagementRange, combatDistance + arrivalTolerance);
+        return offset.sqrMagnitude <= allowedRange * allowedRange;
     }
 
     protected virtual void ChooseNextAction()
@@ -227,5 +323,10 @@ public class EnemyBehaviour : HumanBehaviour
         float minimum = Mathf.Max(0f, Mathf.Min(range.x, range.y));
         float maximum = Mathf.Max(minimum, Mathf.Max(range.x, range.y));
         return Random.Range(minimum, maximum);
+    }
+
+    protected virtual void OnDestroy()
+    {
+        StopApproach();
     }
 }

@@ -53,6 +53,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [Header("Action timing")]
     [SerializeField, Min(0.01f)] private float attackDuration = 0.35f;
     [SerializeField, Min(0f)] private float attackCooldown = 0.15f;
+    [SerializeField, Min(0.01f)] private float hitReactionDuration = 0.2f;
     [SerializeField, Min(0.01f)] private float sideStepDuration = 0.2f;
     [SerializeField, Min(0.01f)] private float dodgeDuration = 0.28f;
 
@@ -67,6 +68,9 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [SerializeField, Min(0f)] private float automaticHitDelay = 0.15f;
     [SerializeField] private bool useAutomaticAttackHit = true;
 
+    [Header("Defence")]
+    [SerializeField, Min(0)] private int defenceDamage = 1;
+
     [Header("Lateral movement")]
     [SerializeField, Min(0f)] private float sideStepDistance = 0.8f;
     [SerializeField, Min(0f)] private float dodgeDistance = 2.2f;
@@ -75,6 +79,8 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     public virtual HumanFaction Faction => HumanFaction.Neutral;
     public int MaxHealth => Mathf.Max(1, maxHealth);
     public int CurrentHealth { get; private set; }
+    public int AttackDamage => Mathf.Max(1, attackDamage);
+    public int DefenceDamage => Mathf.Max(0, defenceDamage);
     public bool IsDead => CurrentHealth <= 0;
     public bool IsGuarding => CurrentState == HumanActionState.Guarding;
     public bool IsBusy => CurrentState != HumanActionState.Idle && CurrentState != HumanActionState.Guarding;
@@ -127,20 +133,26 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     public virtual bool TakeDamage(int amount = 1, HumanBehaviour source = null)
     {
         amount = Mathf.Max(0, amount);
-        if (amount == 0 || IsDead)
+        if (IsDead)
             return false;
 
-        if (IsGuarding)
+        bool wasGuarding = IsGuarding;
+        int appliedDamage = amount;
+        if (wasGuarding)
         {
             AttackBlocked?.Invoke(source);
             OnAttackBlocked(source);
-            return false;
+            humanModel?.PlayBlock();
+            appliedDamage = DefenceDamage;
         }
 
-        CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
+        if (appliedDamage <= 0)
+            return false;
+
+        CurrentHealth = Mathf.Max(0, CurrentHealth - appliedDamage);
         HealthChanged?.Invoke(CurrentHealth, MaxHealth);
-        Damaged?.Invoke(source, amount);
-        OnDamageTaken(source, amount);
+        Damaged?.Invoke(source, appliedDamage);
+        OnDamageTaken(source, appliedDamage);
 
         if (CurrentHealth == 0)
         {
@@ -150,10 +162,28 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             Died?.Invoke();
             OnDied(source);
         }
+        else if (!wasGuarding)
+        {
+            BeginHitReaction();
+            humanModel?.PlayHit();
+        }
 
         return true;
     }
 
+    /// <summary>
+    /// Resolves a combat hit from another human. The attacker supplies normal
+    /// damage; this human supplies guarded damage through DefenceDamage.
+    /// </summary>
+    public virtual bool ReceiveAttack(HumanBehaviour attacker)
+    {
+        if (attacker == null || attacker == this || attacker.IsDead || IsDead)
+            return false;
+
+        return TakeDamage(attacker.AttackDamage, attacker);
+    }
+
+    /// <summary>Restores health. Damage must go through ReceiveAttack or TakeDamage.</summary>
     public virtual int Heal(int amount)
     {
         if (amount <= 0 || IsDead)
@@ -195,7 +225,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         if (target == null)
             return false;
 
-        bool damaged = target.TakeDamage(attackDamage, this);
+        bool damaged = target.ReceiveAttack(this);
         OnAttackResolved(target, damaged);
         return damaged;
     }
@@ -340,7 +370,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             FinishCurrentAction(HumanActionState.Idle);
     }
 
-    private void Move(Vector3 motion)
+    protected void Move(Vector3 motion)
     {
         if (characterController != null && characterController.enabled)
             characterController.Move(motion);
@@ -352,6 +382,17 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     {
         BeginAction(state);
         actionEndsAt = Time.time + duration;
+    }
+
+    private void BeginHitReaction()
+    {
+        if (CurrentState == HumanActionState.Disabled)
+            return;
+
+        if (CurrentState != HumanActionState.Idle)
+            Interrupt(HumanActionState.Idle);
+
+        BeginTimedAction(HumanActionState.Stunned, hitReactionDuration);
     }
 
     private void BeginLateralAction(HumanActionState state, LateralDirection direction, float distance, float duration)
