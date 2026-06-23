@@ -48,6 +48,7 @@ public sealed class EnemyManager : MonoBehaviour
     private PlayerController subscribedPlayer;
     private EnemyBehaviour activeEnemy;
     private bool hasStarted;
+    private bool usesExplicitEnemyGroup;
 
     private void Awake()
     {
@@ -161,6 +162,35 @@ public sealed class EnemyManager : MonoBehaviour
             else if (enemy != activeEnemy)
                 enemy.SetBehaviourEnabled(false);
         }
+    }
+
+    public void SetEnemyGroup(IReadOnlyList<EnemyBehaviour> newEnemies)
+    {
+        usesExplicitEnemyGroup = true;
+        ClearRegisteredEnemies();
+
+        if (newEnemies != null)
+        {
+            for (int i = 0; i < newEnemies.Count; i++)
+            {
+                EnemyBehaviour enemy = newEnemies[i];
+                if (enemy == null || enemy.IsDead)
+                    continue;
+
+                RegisterEnemy(enemy);
+            }
+        }
+
+        if (hasStarted && isActiveAndEnabled)
+            SelectClosestLivingEnemy();
+    }
+
+    public void ClearEnemyGroup()
+    {
+        if (!usesExplicitEnemyGroup)
+            return;
+
+        ClearRegisteredEnemies();
     }
 
     public void UnregisterEnemy(EnemyBehaviour enemy)
@@ -298,10 +328,32 @@ public sealed class EnemyManager : MonoBehaviour
 
     private void RegisterExistingEnemies()
     {
+        if (usesExplicitEnemyGroup)
+            return;
+
         EnemyBehaviour[] existingEnemies = FindObjectsByType<EnemyBehaviour>();
 
         for (int i = 0; i < existingEnemies.Length; i++)
             RegisterEnemy(existingEnemies[i]);
+    }
+
+    private void ClearRegisteredEnemies()
+    {
+        ReleaseActiveEnemy();
+
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            EnemyBehaviour enemy = enemies[i];
+            if (enemy == null)
+                continue;
+
+            enemy.SetBehaviourEnabled(false);
+            enemy.ClearManager(this);
+        }
+
+        enemies.Clear();
+        activeAttackers.Clear();
+        nextAttackAllowedAt.Clear();
     }
 
     private void CleanupAttackers()

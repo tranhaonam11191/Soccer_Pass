@@ -110,3 +110,15 @@ MonoBehaviour:
   specialMinimumDot: 0.9
   specialAttackDuration: 0.8
   specialHitDelay: 0.55
+  chargeAttackChance: 0.2
+  chargeAttackDamage: 3
+  chargeBackstepDistance: 1.5
+  chargeBackstepDuration: 0.3
+  chargeWindupPause: 0.15
+  chargeLungeDuration: 0.35
+  chargeOvershootDistance: 0.75
+  chargeHitRadius: 1.05
+  chargeKnockbackDistance: 2.5
+  chargeKnockbackDuration: 0.25
+  chargeDownDuration: 0.65
+  chargeStandUpDuration: 0.35

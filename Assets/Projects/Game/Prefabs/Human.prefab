@@ -50,6 +50,9 @@ MonoBehaviour:
   attackForwardOffset: 0.18
   attackPitch: -12
   attackScalePunch: 0.08
+  knockDownDuration: 0.25
+  standUpDuration: 0.35
+  knockDownFallAngle: 75
   deathDuration: 0.45
   deathFallAngle: 90
 --- !u!1 &5051580310774447234
