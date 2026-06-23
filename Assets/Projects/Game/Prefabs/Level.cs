@@ -3,15 +3,17 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// A level is an ordered collection of state roots. Only the current state is
-/// active; its children provide the enemies controlled by EnemyManager.
+/// A level is an ordered collection of state roots. State objects stay active;
+/// only the enemies belonging to the current state receive AI control.
 /// </summary>
 public sealed class Level : MonoBehaviour
 {
     [Tooltip("Ordered state roots. When empty, direct children are used in hierarchy order.")]
     [SerializeField] private List<Transform> states = new List<Transform>();
     [SerializeField] private EnemyManager enemyManager;
+    [SerializeField] private PlayerController player;
     [SerializeField] private bool playOnStart = true;
+    [SerializeField, Min(0.01f)] private float playerMoveSpeed = 4f;
 
     public event Action<int> StateStarted;
     public event Action Completed;
@@ -24,14 +26,18 @@ public sealed class Level : MonoBehaviour
     private int currentStateIndex = -1;
     private bool isCompleted;
     private bool initialized;
+    private bool isTransitioning;
 
     private void Awake()
     {
         CacheStates();
-        SetAllStatesActive(false);
+        DisableAllEnemyBehaviours();
 
         if (enemyManager == null)
             enemyManager = FindAnyObjectByType<EnemyManager>();
+
+        if (player == null)
+            player = FindAnyObjectByType<PlayerController>();
     }
 
     private void Start()
@@ -43,6 +49,10 @@ public sealed class Level : MonoBehaviour
     private void OnDisable()
     {
         UnsubscribeCurrentEnemies();
+        isTransitioning = false;
+
+        if (player != null)
+            player.StopStateMovement();
 
         if (enemyManager != null)
             enemyManager.ClearEnemyGroup();
@@ -68,34 +78,61 @@ public sealed class Level : MonoBehaviour
 
     public void MoveToNextState()
     {
-        if (isCompleted)
+        if (isCompleted || isTransitioning)
             return;
 
-        DeactivateCurrentState();
+        ReleaseCurrentState();
 
-        while (++currentStateIndex < states.Count)
+        int nextStateIndex = FindNextStateIndex(currentStateIndex + 1);
+        if (nextStateIndex < 0)
         {
-            Transform state = states[currentStateIndex];
-            if (state == null)
-                continue;
-
-            state.gameObject.SetActive(true);
-            CollectCurrentEnemies(state);
-
-            if (enemyManager != null)
-                enemyManager.SetEnemyGroup(currentEnemies);
-
-            SubscribeCurrentEnemies();
-
-            StateStarted?.Invoke(currentStateIndex);
-
-            if (HasLivingCurrentEnemy())
-                return;
-
-            DeactivateCurrentState();
+            CompleteLevel();
+            return;
         }
 
-        CompleteLevel();
+        if (currentStateIndex < 0 || player == null)
+        {
+            ActivateState(nextStateIndex);
+            return;
+        }
+
+        isTransitioning = true;
+        Transform destination = states[nextStateIndex];
+        player.MoveToState(destination, playerMoveSpeed, () =>
+        {
+            if (!isTransitioning || isCompleted)
+                return;
+
+            isTransitioning = false;
+            ActivateState(nextStateIndex);
+        });
+    }
+
+    private void ActivateState(int stateIndex)
+    {
+        currentStateIndex = stateIndex;
+        Transform state = states[currentStateIndex];
+        CollectCurrentEnemies(state);
+
+        if (enemyManager != null)
+            enemyManager.SetEnemyGroup(currentEnemies);
+
+        SubscribeCurrentEnemies();
+        StateStarted?.Invoke(currentStateIndex);
+
+        if (!HasLivingCurrentEnemy())
+            MoveToNextState();
+    }
+
+    private int FindNextStateIndex(int startIndex)
+    {
+        for (int i = Mathf.Max(0, startIndex); i < states.Count; i++)
+        {
+            if (states[i] != null)
+                return i;
+        }
+
+        return -1;
     }
 
     private void CacheStates()
@@ -108,12 +145,16 @@ public sealed class Level : MonoBehaviour
             states.Add(transform.GetChild(i));
     }
 
-    private void SetAllStatesActive(bool active)
+    private void DisableAllEnemyBehaviours()
     {
         for (int i = 0; i < states.Count; i++)
         {
-            if (states[i] != null)
-                states[i].gameObject.SetActive(active);
+            if (states[i] == null)
+                continue;
+
+            EnemyBehaviour[] enemies = states[i].GetComponentsInChildren<EnemyBehaviour>(true);
+            for (int enemyIndex = 0; enemyIndex < enemies.Length; enemyIndex++)
+                enemies[enemyIndex].SetBehaviourEnabled(false);
         }
     }
 
@@ -157,15 +198,12 @@ public sealed class Level : MonoBehaviour
         return false;
     }
 
-    private void DeactivateCurrentState()
+    private void ReleaseCurrentState()
     {
         UnsubscribeCurrentEnemies();
 
         if (enemyManager != null)
             enemyManager.ClearEnemyGroup();
-
-        if (currentStateIndex >= 0 && currentStateIndex < states.Count && states[currentStateIndex] != null)
-            states[currentStateIndex].gameObject.SetActive(false);
     }
 
     private void UnsubscribeCurrentEnemies()
@@ -182,6 +220,7 @@ public sealed class Level : MonoBehaviour
     private void CompleteLevel()
     {
         isCompleted = true;
+        isTransitioning = false;
         currentStateIndex = states.Count;
         Completed?.Invoke();
     }

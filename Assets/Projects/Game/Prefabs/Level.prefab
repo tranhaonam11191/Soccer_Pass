@@ -31,7 +31,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Level
   states: []
   enemyManager: {fileID: 0}
+  player: {fileID: 0}
   playOnStart: 1
+  playerMoveSpeed: 4
 --- !u!4 &7922322597309684833
 Transform:
   m_ObjectHideFlags: 0

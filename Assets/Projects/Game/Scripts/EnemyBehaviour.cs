@@ -57,6 +57,9 @@ public class EnemyBehaviour : HumanBehaviour
     [SerializeField, Min(0f)] private float turnSpeed = 540f;
     [SerializeField, Min(0f)] private float facingLockAfterHit = 0.2f;
 
+    [Header("Death")]
+    [SerializeField, Min(0f)] private float disappearDelay = 2f;
+
     [Header("Approach")]
     [SerializeField, Min(0.01f)] private float approachSpeed = 3f;
     [SerializeField, Min(0f)] private float arrivalTolerance = 0.05f;
@@ -107,6 +110,7 @@ public class EnemyBehaviour : HumanBehaviour
     private EnemyAttackType currentAttackType;
     private float facingLockedUntil;
     private bool chargeHitResolved;
+    private Tween disappearTween;
 
     protected override void Awake()
     {
@@ -131,6 +135,7 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected override void OnDisable()
     {
+        StopDisappearTimer();
         StopChargeAttack();
 
         if (manager != null)
@@ -419,6 +424,26 @@ public class EnemyBehaviour : HumanBehaviour
         base.OnDamageTaken(source, amount);
     }
 
+    protected override void OnDied(HumanBehaviour killer)
+    {
+        base.OnDied(killer);
+        StopApproach();
+        StopChargeAttack();
+        StopDisappearTimer();
+
+        Tween tween = null;
+        tween = DOVirtual.DelayedCall(Mathf.Max(0f, disappearDelay), () =>
+        {
+            if (disappearTween != tween)
+                return;
+
+            disappearTween = null;
+            gameObject.SetActive(false);
+        }).SetTarget(this);
+
+        disappearTween = tween;
+    }
+
     protected override void OnAttackBlocked(HumanBehaviour source)
     {
         facingLockedUntil = Time.time + Mathf.Max(0f, facingLockAfterHit);
@@ -538,6 +563,15 @@ public class EnemyBehaviour : HumanBehaviour
             tween.Kill(false);
     }
 
+    private void StopDisappearTimer()
+    {
+        Tween tween = disappearTween;
+        disappearTween = null;
+
+        if (tween != null && tween.IsActive())
+            tween.Kill(false);
+    }
+
     private void ScheduleNextDecision()
     {
         nextDecisionAt = Time.time + RandomInRange(decisionInterval);
@@ -552,6 +586,7 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected virtual void OnDestroy()
     {
+        StopDisappearTimer();
         StopApproach();
         StopChargeAttack();
     }

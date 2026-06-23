@@ -1,4 +1,5 @@
 using System;
+using DG.Tweening;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -38,11 +39,18 @@ public class PlayerController : HumanBehaviour
 
     public event Action<int> ComboStepStarted;
 
+    public bool IsMovingBetweenStates => stateMovementTween != null && stateMovementTween.IsActive();
+
+    private Tween stateMovementTween;
+
     protected override void Update()
     {
         base.Update();
 
         if (IsDead)
+            return;
+
+        if (IsMovingBetweenStates)
             return;
 
         if (comboAttackQueued && CurrentState == HumanActionState.Idle)
@@ -80,6 +88,76 @@ public class PlayerController : HumanBehaviour
         currentComboIndex = 0;
         nextComboIndex = 0;
         comboExpiresAt = 0f;
+    }
+
+    public void MoveToState(Transform destination, float speed, Action onComplete = null)
+    {
+        StopStateMovement();
+        if (destination == null || IsDead)
+            return;
+
+        ResetCombo();
+        Interrupt(HumanActionState.Idle);
+        SetCombatTarget(null);
+
+        Vector3 targetPosition = destination.position;
+        targetPosition.y = transform.position.y;
+        Vector3 offset = targetPosition - transform.position;
+        float distance = offset.magnitude;
+
+        if (distance <= 0.001f)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
+        Vector3 direction = offset / distance;
+        float travelledDistance = 0f;
+        Tween tween = DOTween.To(
+                () => travelledDistance,
+                value =>
+                {
+                    float delta = value - travelledDistance;
+                    travelledDistance = value;
+                    Move(direction * delta);
+                },
+                distance,
+                distance / Mathf.Max(0.01f, speed))
+            .SetEase(Ease.Linear)
+            .SetTarget(this)
+            .Pause();
+
+        tween.OnComplete(() =>
+        {
+            if (stateMovementTween != tween)
+                return;
+
+            stateMovementTween = null;
+            onComplete?.Invoke();
+        });
+
+        stateMovementTween = tween;
+        tween.Play();
+    }
+
+    public void StopStateMovement()
+    {
+        Tween tween = stateMovementTween;
+        stateMovementTween = null;
+
+        if (tween != null && tween.IsActive())
+            tween.Kill(false);
+    }
+
+    protected override void OnDisable()
+    {
+        StopStateMovement();
+        base.OnDisable();
+    }
+
+    private void OnDestroy()
+    {
+        StopStateMovement();
     }
 
     protected override void OnDamageTaken(HumanBehaviour source, int amount)
