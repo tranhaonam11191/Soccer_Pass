@@ -92,6 +92,8 @@ MonoBehaviour:
   useAutomaticAttackHit: 1
   sideStepDistance: 0.8
   dodgeDistance: 2.2
+  comboLength: 3
+  comboResetTime: 0.8
   maxTapDuration: 0.3
   holdDuration: 0.35
   tapMovementTolerance: 30

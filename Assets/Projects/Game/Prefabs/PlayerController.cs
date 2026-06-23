@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -8,6 +9,11 @@ using UnityEngine.InputSystem;
 public class PlayerController : HumanBehaviour
 {
     public override HumanFaction Faction => HumanFaction.Player;
+    protected override int AttackPresentationIndex => currentComboIndex;
+
+    [Header("Combo")]
+    [SerializeField, Min(1)] private int comboLength = 3;
+    [SerializeField, Min(0.01f)] private float comboResetTime = 0.8f;
 
     [Header("Touch / pointer gestures")]
     [SerializeField, Min(0.05f)] private float maxTapDuration = 0.3f;
@@ -21,6 +27,16 @@ public class PlayerController : HumanBehaviour
     private bool pointerGuarding;
     private float pointerStartedAt;
     private Vector2 pointerStartPosition;
+    private int nextComboIndex;
+    private int currentComboIndex;
+    private float comboExpiresAt;
+    private bool comboAttackQueued;
+
+    public int CurrentComboStep => currentComboIndex + 1;
+    public int ComboLength => Mathf.Max(1, comboLength);
+    public bool IsComboAttackQueued => comboAttackQueued;
+
+    public event Action<int> ComboStepStarted;
 
     protected override void Update()
     {
@@ -29,8 +45,67 @@ public class PlayerController : HumanBehaviour
         if (IsDead)
             return;
 
+        if (comboAttackQueued && CurrentState == HumanActionState.Idle)
+            TryAttack();
+
         ReadPointer();
         ReadKeyboardFallback();
+    }
+
+    public override bool TryAttack()
+    {
+        if (CurrentState == HumanActionState.Attacking)
+        {
+            comboAttackQueued = true;
+            return true;
+        }
+
+        if (Time.time > comboExpiresAt)
+            nextComboIndex = 0;
+
+        currentComboIndex = Mathf.Clamp(nextComboIndex, 0, ComboLength - 1);
+        if (!base.TryAttack())
+            return false;
+
+        comboAttackQueued = false;
+        ComboStepStarted?.Invoke(currentComboIndex + 1);
+        nextComboIndex = (currentComboIndex + 1) % ComboLength;
+        comboExpiresAt = Time.time + Mathf.Max(0.01f, comboResetTime);
+        return true;
+    }
+
+    public void ResetCombo()
+    {
+        comboAttackQueued = false;
+        currentComboIndex = 0;
+        nextComboIndex = 0;
+        comboExpiresAt = 0f;
+    }
+
+    protected override void OnDamageTaken(HumanBehaviour source, int amount)
+    {
+        base.OnDamageTaken(source, amount);
+        ResetCombo();
+    }
+
+    protected override void OnGuardChanged(bool active)
+    {
+        base.OnGuardChanged(active);
+
+        if (active)
+            ResetCombo();
+    }
+
+    protected override void OnSideStepStarted(LateralDirection direction)
+    {
+        base.OnSideStepStarted(direction);
+        ResetCombo();
+    }
+
+    protected override void OnDodgeStarted(LateralDirection direction)
+    {
+        base.OnDodgeStarted(direction);
+        ResetCombo();
     }
 
     private void ReadPointer()

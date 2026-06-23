@@ -46,6 +46,11 @@ public sealed class CapsuleHumanModel : HumanModel
 
     public override void PlayAttack()
     {
+        PlayAttack(0);
+    }
+
+    public override void PlayAttack(int comboStep)
+    {
         EnsureInitialized();
 
         if (state == PresentationState.Dead)
@@ -55,10 +60,22 @@ public sealed class CapsuleHumanModel : HumanModel
         RestoreDefaultPose();
         state = PresentationState.Attacking;
 
-        float halfDuration = attackDuration * 0.5f;
-        Vector3 attackPosition = defaultLocalPosition + Vector3.forward * attackForwardOffset;
-        Quaternion attackRotation = defaultLocalRotation * Quaternion.Euler(attackPitch, 0f, 0f);
-        Vector3 attackScale = defaultLocalScale * (1f + attackScalePunch);
+        bool isSpecialAttack = comboStep == 3;
+        int variant = isSpecialAttack ? 3 : Mathf.Abs(comboStep) % 3;
+        float strength = isSpecialAttack ? 1.8f : variant == 2 ? 1.45f : 1f;
+        float lateralOffset = variant == 1 ? attackForwardOffset * 0.65f :
+            variant == 2 ? -attackForwardOffset * 0.45f : 0f;
+        float yaw = variant == 1 ? -28f : variant == 2 ? 32f : 0f;
+        float roll = variant == 1 ? -10f : variant == 2 ? 12f : 0f;
+
+        float visualDuration = isSpecialAttack ? attackDuration * 3f : attackDuration;
+        float halfDuration = visualDuration * 0.5f;
+        Vector3 attackPosition = defaultLocalPosition +
+            Vector3.forward * (attackForwardOffset * strength) +
+            Vector3.right * lateralOffset;
+        Quaternion attackRotation = defaultLocalRotation *
+            Quaternion.Euler(attackPitch * strength, yaw, roll);
+        Vector3 attackScale = defaultLocalScale * (1f + attackScalePunch * strength);
 
         Sequence sequence = DOTween.Sequence().Pause();
         sequence.SetTarget(this);

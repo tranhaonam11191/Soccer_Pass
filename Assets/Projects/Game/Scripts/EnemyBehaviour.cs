@@ -1,6 +1,12 @@
 using DG.Tweening;
 using UnityEngine;
 
+public enum EnemyAttackType
+{
+    Normal,
+    Special
+}
+
 /// <summary>
 /// Basic AI controller for a human-like enemy. It reuses every action, state,
 /// movement rule, and animation hook provided by HumanBehaviour.
@@ -9,12 +15,34 @@ public class EnemyBehaviour : HumanBehaviour
 {
     public override HumanFaction Faction => HumanFaction.Enemy;
     protected override float CombatTurnSpeed => turnSpeed;
+    protected override int AttackPresentationIndex =>
+        currentAttackType == EnemyAttackType.Special ? 3 : 0;
+    protected override float CurrentAttackDuration =>
+        currentAttackType == EnemyAttackType.Special
+            ? Mathf.Max(0.01f, specialAttackDuration)
+            : base.CurrentAttackDuration;
+    protected override float CurrentAutomaticHitDelay =>
+        currentAttackType == EnemyAttackType.Special
+            ? Mathf.Max(0f, specialHitDelay)
+            : base.CurrentAutomaticHitDelay;
+    protected override bool CanFaceCombatTarget =>
+        CurrentState != HumanActionState.Attacking &&
+        CurrentState != HumanActionState.Stunned &&
+        Time.time >= facingLockedUntil;
+
+    public override int CurrentAttackDamage =>
+        currentAttackType == EnemyAttackType.Special
+            ? Mathf.Max(1, specialAttackDamage)
+            : base.CurrentAttackDamage;
+    public override bool CurrentAttackCanBeBlocked =>
+        currentAttackType != EnemyAttackType.Special;
 
     [Header("Target")]
     [SerializeField] private EnemyManager manager;
     [SerializeField] private bool autoAcquirePlayer = true;
     [SerializeField, Min(0f)] private float engagementRange = 4f;
     [SerializeField, Min(0f)] private float turnSpeed = 540f;
+    [SerializeField, Min(0f)] private float facingLockAfterHit = 0.2f;
 
     [Header("Approach")]
     [SerializeField, Min(0.01f)] private float approachSpeed = 3f;
@@ -28,17 +56,28 @@ public class EnemyBehaviour : HumanBehaviour
     [Header("Action weights")]
     [SerializeField, Min(0f)] private float attackWeight = 0.5f;
     [SerializeField, Min(0f)] private float guardWeight = 0.25f;
-    [SerializeField, Min(0f)] private float sideStepWeight = 0.25f;
+
+    [Header("Attack types")]
+    [SerializeField, Range(0f, 1f)] private float specialAttackChance = 0.3f;
+    [SerializeField, Min(0f)] private float normalAttackRange = 2.2f;
+    [SerializeField, Min(1)] private int specialAttackDamage = 2;
+    [SerializeField, Min(0f)] private float specialAttackRange = 2f;
+    [SerializeField, Range(-1f, 1f)] private float specialMinimumDot = 0.9f;
+    [SerializeField, Min(0.01f)] private float specialAttackDuration = 0.8f;
+    [SerializeField, Min(0f)] private float specialHitDelay = 0.55f;
 
     public HumanBehaviour Target => CombatTarget;
     public EnemyManager Manager => manager;
     public bool BehaviourEnabled => behaviourEnabled;
     public bool IsApproaching => approachTween != null && approachTween.IsActive();
+    public EnemyAttackType CurrentAttackType => currentAttackType;
 
     private float nextDecisionAt;
     private float guardEndsAt;
     private float combatDistance = EnemyManager.HumanCombatDistance;
     private Tween approachTween;
+    private EnemyAttackType currentAttackType;
+    private float facingLockedUntil;
 
     protected override void Awake()
     {
@@ -204,6 +243,30 @@ public class EnemyBehaviour : HumanBehaviour
         return TryAttack();
     }
 
+    public override bool TryAttack()
+    {
+        EnemyAttackType previousAttackType = currentAttackType;
+        currentAttackType = Random.value < specialAttackChance
+            ? EnemyAttackType.Special
+            : EnemyAttackType.Normal;
+
+        if (base.TryAttack())
+            return true;
+
+        currentAttackType = previousAttackType;
+        return false;
+    }
+
+    public override bool TrySideStep(LateralDirection direction)
+    {
+        return false;
+    }
+
+    public override bool TryDodge(LateralDirection direction)
+    {
+        return false;
+    }
+
     public bool TryGuardFor(float duration)
     {
         if (!SetGuard(true))
@@ -242,7 +305,7 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected virtual void ChooseNextAction()
     {
-        float totalWeight = attackWeight + guardWeight + sideStepWeight;
+        float totalWeight = attackWeight + guardWeight;
         if (totalWeight <= 0f)
             return;
 
@@ -258,15 +321,7 @@ public class EnemyBehaviour : HumanBehaviour
         if (roll < guardWeight)
         {
             TryGuardFor(RandomInRange(guardDuration));
-
-            return;
         }
-
-        LateralDirection direction = Random.value < 0.5f
-            ? LateralDirection.Left
-            : LateralDirection.Right;
-
-        TrySideStep(direction);
     }
 
     protected override void OnActionCompleted(HumanActionState completedAction)
@@ -290,10 +345,30 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected override HumanBehaviour FindAttackTarget()
     {
-        if (IsValidAttackTarget(CombatTarget))
+        float range = currentAttackType == EnemyAttackType.Special
+            ? specialAttackRange
+            : normalAttackRange;
+        float minimumDot = currentAttackType == EnemyAttackType.Special
+            ? specialMinimumDot
+            : -1f;
+
+        if (IsValidAttackTarget(CombatTarget, range, minimumDot))
             return CombatTarget;
 
-        return base.FindAttackTarget();
+        return null;
+    }
+
+    protected override void OnDamageTaken(HumanBehaviour source, int amount)
+    {
+        StopApproach();
+        facingLockedUntil = Time.time + Mathf.Max(0f, facingLockAfterHit);
+        base.OnDamageTaken(source, amount);
+    }
+
+    protected override void OnAttackBlocked(HumanBehaviour source)
+    {
+        facingLockedUntil = Time.time + Mathf.Max(0f, facingLockAfterHit);
+        base.OnAttackBlocked(source);
     }
 
     private void ScheduleNextDecision()

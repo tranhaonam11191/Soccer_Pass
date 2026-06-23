@@ -82,12 +82,19 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     public int CurrentHealth { get; private set; }
     public int AttackDamage => Mathf.Max(1, attackDamage);
     public int DefenceDamage => Mathf.Max(0, defenceDamage);
+    public virtual int CurrentAttackDamage => AttackDamage;
+    public virtual bool CurrentAttackCanBeBlocked => true;
     public bool IsDead => CurrentHealth <= 0;
     public bool IsGuarding => CurrentState == HumanActionState.Guarding;
     public bool IsBusy => CurrentState != HumanActionState.Idle && CurrentState != HumanActionState.Guarding;
     public HumanBehaviour CombatTarget => combatTarget;
 
     protected virtual float CombatTurnSpeed => float.PositiveInfinity;
+    protected virtual int AttackPresentationIndex => 0;
+    protected virtual float CurrentAttackDuration => Mathf.Max(0.01f, attackDuration);
+    protected virtual float CurrentAttackCooldown => Mathf.Max(0f, attackCooldown);
+    protected virtual float CurrentAutomaticHitDelay => Mathf.Max(0f, automaticHitDelay);
+    protected virtual bool CanFaceCombatTarget => true;
 
     public event Action<HumanActionState> ActionStarted;
     public event Action<HumanActionState> ActionFinished;
@@ -141,25 +148,29 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         if (!CanStartAction() || Time.time < nextAttackAt)
             return false;
 
-        nextAttackAt = Time.time + attackDuration + attackCooldown;
-        BeginTimedAction(HumanActionState.Attacking, attackDuration);
+        float duration = CurrentAttackDuration;
+        nextAttackAt = Time.time + duration + CurrentAttackCooldown;
+        BeginTimedAction(HumanActionState.Attacking, duration);
         attackHitResolved = false;
-        automaticHitAt = Time.time + automaticHitDelay;
-        humanModel?.PlayAttack();
+        automaticHitAt = Time.time + Mathf.Min(duration, CurrentAutomaticHitDelay);
+        humanModel?.PlayAttack(AttackPresentationIndex);
         Debug.Log($"[TEMP][HumanBehaviour] {name}: Attack started", this);
         OnAttackStarted();
         return true;
     }
 
-    public virtual bool TakeDamage(int amount = 1, HumanBehaviour source = null)
+    public virtual bool TakeDamage(
+        int amount = 1,
+        HumanBehaviour source = null,
+        bool canBeBlocked = true)
     {
         amount = Mathf.Max(0, amount);
         if (IsDead)
             return false;
 
-        bool wasGuarding = IsGuarding;
+        bool wasBlocked = IsGuarding && canBeBlocked;
         int appliedDamage = amount;
-        if (wasGuarding)
+        if (wasBlocked)
         {
             AttackBlocked?.Invoke(source);
             OnAttackBlocked(source);
@@ -183,7 +194,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             Died?.Invoke();
             OnDied(source);
         }
-        else if (!wasGuarding)
+        else if (!wasBlocked)
         {
             BeginHitReaction();
             humanModel?.PlayHit();
@@ -201,7 +212,10 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         if (attacker == null || attacker == this || attacker.IsDead || IsDead)
             return false;
 
-        return TakeDamage(attacker.AttackDamage, attacker);
+        return TakeDamage(
+            attacker.CurrentAttackDamage,
+            attacker,
+            attacker.CurrentAttackCanBeBlocked);
     }
 
     /// <summary>Restores health. Damage must go through ReceiveAttack or TakeDamage.</summary>
@@ -352,6 +366,14 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     protected bool IsValidAttackTarget(HumanBehaviour candidate)
     {
+        return IsValidAttackTarget(candidate, attackRange, minimumAttackDot);
+    }
+
+    protected bool IsValidAttackTarget(
+        HumanBehaviour candidate,
+        float range,
+        float minimumDot)
+    {
         if (candidate == null || candidate == this || candidate.IsDead || !candidate.isActiveAndEnabled)
             return false;
 
@@ -361,14 +383,14 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         Vector3 direction = candidate.transform.position - transform.position;
         direction.y = 0f;
 
-        float range = Mathf.Max(0f, attackRange);
+        range = Mathf.Max(0f, range);
         if (direction.sqrMagnitude > range * range)
             return false;
 
         if (direction.sqrMagnitude <= 0.0001f)
             return true;
 
-        return Vector3.Dot(transform.forward, direction.normalized) >= minimumAttackDot;
+        return Vector3.Dot(transform.forward, direction.normalized) >= Mathf.Clamp(minimumDot, -1f, 1f);
     }
 
     private void TickBehaviour()
@@ -396,6 +418,11 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     protected void Move(Vector3 motion)
     {
+        if (this is PlayerController)
+        {
+            Debug.Log("Moving: " + motion);
+        }
+
         if (characterController != null && characterController.enabled)
             characterController.Move(motion);
         else
@@ -404,7 +431,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     protected void FaceCombatTarget()
     {
-        if (combatTarget == null || combatTarget.IsDead || IsDead)
+        if (!CanFaceCombatTarget || combatTarget == null || combatTarget.IsDead || IsDead)
             return;
 
         Vector3 direction = combatTarget.transform.position - transform.position;
