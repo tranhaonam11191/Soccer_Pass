@@ -66,6 +66,13 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [SerializeField, Min(0f)] private float automaticHitDelay = 0.15f;
     [SerializeField] private bool useAutomaticAttackHit = true;
 
+    [Header("Death")]
+    [SerializeField] private Transform fallTransform;
+    [SerializeField] private string deathTrigger = "Die";
+    [SerializeField] private bool proceduralFallWithoutAnimator = true;
+    [SerializeField, Min(0f)] private float deathFallDuration = 0.45f;
+    [SerializeField, Range(-180f, 180f)] private float deathFallAngle = 90f;
+
     [Header("Lateral movement")]
     [SerializeField, Min(0f)] private float sideStepDistance = 0.8f;
     [SerializeField, Min(0f)] private float dodgeDistance = 2.2f;
@@ -99,6 +106,11 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     private LateralDirection lateralDirection;
     private float automaticHitAt;
     private bool attackHitResolved;
+    private float deathFallStartedAt;
+    private bool deathFalling;
+    private Quaternion standingLocalRotation;
+    private Quaternion deathStartRotation;
+    private Quaternion deathTargetRotation;
 
     protected virtual void Awake()
     {
@@ -109,6 +121,14 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
         if (characterController == null)
             characterController = GetComponent<CharacterController>();
+
+        if (fallTransform == null)
+        {
+            Transform model = transform.Find("Model");
+            fallTransform = model != null ? model : transform;
+        }
+
+        standingLocalRotation = fallTransform.localRotation;
     }
 
     protected virtual void Update()
@@ -153,6 +173,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         {
             attackHitResolved = true;
             Interrupt(HumanActionState.Disabled);
+            StartDeathPresentation();
             Died?.Invoke();
             OnDied(source);
         }
@@ -178,6 +199,10 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     {
         CurrentHealth = MaxHealth;
         attackHitResolved = true;
+        deathFalling = false;
+
+        if (fallTransform != null)
+            fallTransform.localRotation = standingLocalRotation;
 
         if (CurrentState == HumanActionState.Disabled)
             CurrentState = HumanActionState.Idle;
@@ -267,7 +292,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     protected virtual bool CanStartAction()
     {
-        return isActiveAndEnabled && CurrentState == HumanActionState.Idle;
+        return isActiveAndEnabled && !IsDead && CurrentState == HumanActionState.Idle;
     }
 
     protected virtual void OnAttackStarted() { }
@@ -326,6 +351,11 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     private void TickBehaviour(float deltaTime)
     {
+        TickDeathFall();
+
+        if (IsDead)
+            return;
+
         if (useAutomaticAttackHit &&
             CurrentState == HumanActionState.Attacking &&
             !attackHitResolved &&
@@ -347,6 +377,39 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
         if (timedOut)
             FinishCurrentAction(HumanActionState.Idle);
+    }
+
+    private void StartDeathPresentation()
+    {
+        SetAnimatorTrigger(deathTrigger);
+
+        if (!proceduralFallWithoutAnimator || animator != null || fallTransform == null)
+            return;
+
+        deathFallStartedAt = Time.time;
+        deathStartRotation = fallTransform.localRotation;
+        deathTargetRotation = deathStartRotation * Quaternion.Euler(0f, 0f, deathFallAngle);
+        deathFalling = true;
+    }
+
+    private void TickDeathFall()
+    {
+        if (!deathFalling || fallTransform == null)
+            return;
+
+        float duration = Mathf.Max(0f, deathFallDuration);
+        float progress = duration <= 0f
+            ? 1f
+            : Mathf.Clamp01((Time.time - deathFallStartedAt) / duration);
+
+        progress = progress * progress * (3f - 2f * progress);
+        fallTransform.localRotation = Quaternion.Slerp(
+            deathStartRotation,
+            deathTargetRotation,
+            progress);
+
+        if (progress >= 1f)
+            deathFalling = false;
     }
 
     private void Move(Vector3 motion)

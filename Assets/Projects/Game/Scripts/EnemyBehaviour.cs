@@ -65,7 +65,7 @@ public class EnemyBehaviour : HumanBehaviour
     {
         base.Update();
 
-        if (!behaviourEnabled)
+        if (IsDead || !behaviourEnabled)
             return;
 
         if (target == null)
