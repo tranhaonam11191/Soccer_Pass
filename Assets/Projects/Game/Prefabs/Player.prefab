@@ -77,7 +77,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e25f598ab71ba444385ef76449e9d10c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
-  animator: {fileID: 0}
+  humanModel: {fileID: 0}
   characterController: {fileID: 0}
   attackDuration: 0.35
   attackCooldown: 0.15
@@ -92,11 +92,6 @@ MonoBehaviour:
   useAutomaticAttackHit: 1
   sideStepDistance: 0.8
   dodgeDistance: 2.2
-  attackTrigger: Attack
-  guardBool: Guard
-  sideStepTrigger: SideStep
-  dodgeTrigger: Dodge
-  lateralDirectionFloat: LateralDirection
   maxTapDuration: 0.3
   holdDuration: 0.35
   tapMovementTolerance: 30

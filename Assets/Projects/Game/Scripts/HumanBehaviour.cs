@@ -1,4 +1,5 @@
 using System;
+using DG.Tweening;
 using UnityEngine;
 
 public enum HumanActionState
@@ -46,7 +47,7 @@ public interface IHumanActions
 public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 {
     [Header("Optional scene references")]
-    [SerializeField] private Animator animator;
+    [SerializeField] private HumanModel humanModel;
     [SerializeField] private CharacterController characterController;
 
     [Header("Action timing")]
@@ -66,23 +67,9 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [SerializeField, Min(0f)] private float automaticHitDelay = 0.15f;
     [SerializeField] private bool useAutomaticAttackHit = true;
 
-    [Header("Death")]
-    [SerializeField] private Transform fallTransform;
-    [SerializeField] private string deathTrigger = "Die";
-    [SerializeField] private bool proceduralFallWithoutAnimator = true;
-    [SerializeField, Min(0f)] private float deathFallDuration = 0.45f;
-    [SerializeField, Range(-180f, 180f)] private float deathFallAngle = 90f;
-
     [Header("Lateral movement")]
     [SerializeField, Min(0f)] private float sideStepDistance = 0.8f;
     [SerializeField, Min(0f)] private float dodgeDistance = 2.2f;
-
-    [Header("Animator parameters")]
-    [SerializeField] private string attackTrigger = "Attack";
-    [SerializeField] private string guardBool = "Guard";
-    [SerializeField] private string sideStepTrigger = "SideStep";
-    [SerializeField] private string dodgeTrigger = "Dodge";
-    [SerializeField] private string lateralDirectionFloat = "LateralDirection";
 
     public HumanActionState CurrentState { get; private set; } = HumanActionState.Idle;
     public virtual HumanFaction Faction => HumanFaction.Neutral;
@@ -101,39 +88,25 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     private float actionEndsAt;
     private float nextAttackAt;
-    private float remainingLateralDistance;
-    private float lateralSpeed;
-    private LateralDirection lateralDirection;
+    private Tween lateralTween;
     private float automaticHitAt;
     private bool attackHitResolved;
-    private float deathFallStartedAt;
-    private bool deathFalling;
-    private Quaternion standingLocalRotation;
-    private Quaternion deathStartRotation;
-    private Quaternion deathTargetRotation;
 
     protected virtual void Awake()
     {
         CurrentHealth = MaxHealth;
 
-        if (animator == null)
-            animator = GetComponentInChildren<Animator>();
+        if (humanModel == null)
+            humanModel = GetComponentInChildren<HumanModel>(true);
 
         if (characterController == null)
             characterController = GetComponent<CharacterController>();
 
-        if (fallTransform == null)
-        {
-            Transform model = transform.Find("Model");
-            fallTransform = model != null ? model : transform;
-        }
-
-        standingLocalRotation = fallTransform.localRotation;
     }
 
     protected virtual void Update()
     {
-        TickBehaviour(Time.deltaTime);
+        TickBehaviour();
     }
 
     public virtual bool TryAttack()
@@ -145,7 +118,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         BeginTimedAction(HumanActionState.Attacking, attackDuration);
         attackHitResolved = false;
         automaticHitAt = Time.time + automaticHitDelay;
-        SetAnimatorTrigger(attackTrigger);
+        humanModel?.PlayAttack();
         Debug.Log($"[TEMP][HumanBehaviour] {name}: Attack started", this);
         OnAttackStarted();
         return true;
@@ -173,7 +146,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         {
             attackHitResolved = true;
             Interrupt(HumanActionState.Disabled);
-            StartDeathPresentation();
+            humanModel?.PlayDeath();
             Died?.Invoke();
             OnDied(source);
         }
@@ -199,10 +172,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     {
         CurrentHealth = MaxHealth;
         attackHitResolved = true;
-        deathFalling = false;
-
-        if (fallTransform != null)
-            fallTransform.localRotation = standingLocalRotation;
+        humanModel?.ResetPresentation();
 
         if (CurrentState == HumanActionState.Disabled)
             CurrentState = HumanActionState.Idle;
@@ -238,7 +208,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
                 return false;
 
             BeginAction(HumanActionState.Guarding);
-            SetAnimatorBool(guardBool, true);
+            humanModel?.SetGuard(true);
             Debug.Log($"[TEMP][HumanBehaviour] {name}: Guard started", this);
             OnGuardChanged(true);
             return true;
@@ -247,7 +217,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         if (CurrentState != HumanActionState.Guarding)
             return false;
 
-        SetAnimatorBool(guardBool, false);
+        humanModel?.SetGuard(false);
         Debug.Log($"[TEMP][HumanBehaviour] {name}: Guard ended", this);
         OnGuardChanged(false);
         FinishCurrentAction(HumanActionState.Idle);
@@ -260,8 +230,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             return false;
 
         BeginLateralAction(HumanActionState.SideStepping, direction, sideStepDistance, sideStepDuration);
-        SetAnimatorDirection(direction);
-        SetAnimatorTrigger(sideStepTrigger);
+        humanModel?.PlaySideStep(direction);
         OnSideStepStarted(direction);
         return true;
     }
@@ -272,8 +241,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             return false;
 
         BeginLateralAction(HumanActionState.Dodging, direction, dodgeDistance, dodgeDuration);
-        SetAnimatorDirection(direction);
-        SetAnimatorTrigger(dodgeTrigger);
+        humanModel?.PlayDodge(direction);
         OnDodgeStarted(direction);
         return true;
     }
@@ -282,11 +250,11 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     {
         if (CurrentState == HumanActionState.Guarding)
         {
-            SetAnimatorBool(guardBool, false);
+            humanModel?.SetGuard(false);
             OnGuardChanged(false);
         }
 
-        remainingLateralDistance = 0f;
+        KillLateralTween();
         FinishCurrentAction(nextState);
     }
 
@@ -349,10 +317,8 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         return Vector3.Dot(transform.forward, direction.normalized) >= minimumAttackDot;
     }
 
-    private void TickBehaviour(float deltaTime)
+    private void TickBehaviour()
     {
-        TickDeathFall();
-
         if (IsDead)
             return;
 
@@ -364,52 +330,14 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             ApplyAttackHit();
         }
 
-        if (remainingLateralDistance > 0f)
-        {
-            float distanceThisFrame = Mathf.Min(remainingLateralDistance, lateralSpeed * deltaTime);
-            Move(transform.right * ((int)lateralDirection * distanceThisFrame));
-            remainingLateralDistance -= distanceThisFrame;
-        }
-
         bool timedOut = CurrentState != HumanActionState.Idle &&
                         CurrentState != HumanActionState.Guarding &&
+                        CurrentState != HumanActionState.SideStepping &&
+                        CurrentState != HumanActionState.Dodging &&
                         Time.time >= actionEndsAt;
 
         if (timedOut)
             FinishCurrentAction(HumanActionState.Idle);
-    }
-
-    private void StartDeathPresentation()
-    {
-        SetAnimatorTrigger(deathTrigger);
-
-        if (!proceduralFallWithoutAnimator || animator != null || fallTransform == null)
-            return;
-
-        deathFallStartedAt = Time.time;
-        deathStartRotation = fallTransform.localRotation;
-        deathTargetRotation = deathStartRotation * Quaternion.Euler(0f, 0f, deathFallAngle);
-        deathFalling = true;
-    }
-
-    private void TickDeathFall()
-    {
-        if (!deathFalling || fallTransform == null)
-            return;
-
-        float duration = Mathf.Max(0f, deathFallDuration);
-        float progress = duration <= 0f
-            ? 1f
-            : Mathf.Clamp01((Time.time - deathFallStartedAt) / duration);
-
-        progress = progress * progress * (3f - 2f * progress);
-        fallTransform.localRotation = Quaternion.Slerp(
-            deathStartRotation,
-            deathTargetRotation,
-            progress);
-
-        if (progress >= 1f)
-            deathFalling = false;
     }
 
     private void Move(Vector3 motion)
@@ -428,10 +356,45 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     private void BeginLateralAction(HumanActionState state, LateralDirection direction, float distance, float duration)
     {
-        lateralDirection = direction;
-        remainingLateralDistance = distance;
-        lateralSpeed = duration > 0f ? distance / duration : 0f;
-        BeginTimedAction(state, duration);
+        KillLateralTween();
+        BeginAction(state);
+
+        float travelledDistance = 0f;
+        float safeDuration = Mathf.Max(0.01f, duration);
+        Tween tween = DOTween.To(
+                () => travelledDistance,
+                value =>
+                {
+                    float delta = value - travelledDistance;
+                    travelledDistance = value;
+                    Move(transform.right * ((int)direction * delta));
+                },
+                Mathf.Max(0f, distance),
+                safeDuration)
+            .SetEase(Ease.Linear)
+            .SetTarget(this)
+            .Pause();
+
+        tween.OnComplete(() =>
+        {
+            if (lateralTween != tween)
+                return;
+
+            lateralTween = null;
+            FinishCurrentAction(HumanActionState.Idle);
+        });
+
+        lateralTween = tween;
+        tween.Play();
+    }
+
+    private void KillLateralTween()
+    {
+        Tween tween = lateralTween;
+        lateralTween = null;
+
+        if (tween != null && tween.IsActive())
+            tween.Kill(false);
     }
 
     private void BeginAction(HumanActionState state)
@@ -449,30 +412,12 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         OnActionCompleted(completed);
     }
 
-    private void SetAnimatorTrigger(string parameter)
-    {
-        if (animator != null && !string.IsNullOrEmpty(parameter))
-            animator.SetTrigger(parameter);
-    }
-
-    private void SetAnimatorBool(string parameter, bool value)
-    {
-        if (animator != null && !string.IsNullOrEmpty(parameter))
-            animator.SetBool(parameter, value);
-    }
-
-    private void SetAnimatorDirection(LateralDirection direction)
-    {
-        if (animator != null && !string.IsNullOrEmpty(lateralDirectionFloat))
-            animator.SetFloat(lateralDirectionFloat, (int)direction);
-    }
-
     protected virtual void OnDisable()
     {
         if (CurrentState == HumanActionState.Guarding)
-            SetAnimatorBool(guardBool, false);
+            humanModel?.SetGuard(false);
 
-        remainingLateralDistance = 0f;
+        KillLateralTween();
         CurrentState = HumanActionState.Disabled;
     }
 

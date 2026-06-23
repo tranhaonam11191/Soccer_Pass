@@ -77,7 +77,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 866ca4bf7e7aefc45a86a99cbfb81268, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBehaviour
-  animator: {fileID: 0}
+  humanModel: {fileID: 0}
   characterController: {fileID: 0}
   attackDuration: 0.35
   attackCooldown: 0.15
@@ -92,11 +92,6 @@ MonoBehaviour:
   useAutomaticAttackHit: 1
   sideStepDistance: 0.8
   dodgeDistance: 2.2
-  attackTrigger: Attack
-  guardBool: Guard
-  sideStepTrigger: SideStep
-  dodgeTrigger: Dodge
-  lateralDirectionFloat: LateralDirection
   target: {fileID: 0}
   manager: {fileID: 0}
   autoAcquirePlayer: 1
