@@ -268,8 +268,36 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             return false;
 
         bool damaged = target.ReceiveAttack(this);
+        if (damaged)
+            target.PlayHitEffect(this);
+
         OnAttackResolved(target, damaged);
         return damaged;
+    }
+
+    private void PlayHitEffect(HumanBehaviour attacker)
+    {
+        Vector3 targetCenter = GetHitCenter();
+        Vector3 attackerCenter = attacker != null
+            ? attacker.GetHitCenter()
+            : targetCenter - transform.forward;
+        Vector3 position = (attackerCenter + targetCenter) * 0.5f;
+        Vector3 direction = targetCenter - attackerCenter;
+        direction.y = 0f;
+
+        Quaternion rotation = direction.sqrMagnitude > 0.0001f
+            ? Quaternion.LookRotation(direction.normalized, Vector3.up)
+            : transform.rotation;
+
+        VfxManager.Instance.PlayHit(position, rotation);
+    }
+
+    private Vector3 GetHitCenter()
+    {
+        if (characterController != null && characterController.enabled)
+            return characterController.bounds.center;
+
+        return transform.position + Vector3.up;
     }
 
     public virtual bool SetGuard(bool active)
