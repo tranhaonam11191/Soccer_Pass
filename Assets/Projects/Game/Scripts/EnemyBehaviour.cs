@@ -38,9 +38,9 @@ public class EnemyBehaviour : HumanBehaviour
 
     public override int CurrentAttackDamage =>
         currentAttackType == EnemyAttackType.Charge
-            ? Mathf.Max(1, chargeAttackDamage)
+            ? ApplyWeaponAttackBonus(Mathf.Max(1, chargeAttackDamage))
             : currentAttackType == EnemyAttackType.Special
-            ? Mathf.Max(1, specialAttackDamage)
+            ? ApplyWeaponAttackBonus(Mathf.Max(1, specialAttackDamage))
             : base.CurrentAttackDamage;
     public override bool CurrentAttackCanBeBlocked =>
         currentAttackType == EnemyAttackType.Normal;

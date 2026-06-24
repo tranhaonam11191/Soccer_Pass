@@ -44,6 +44,7 @@ public sealed class CapsuleHumanModel : HumanModel
     private Vector3 defaultLocalScale;
     private Tween presentationTween;
     private bool initialized;
+    private Weapon weapon;
 
     private void Awake()
     {
@@ -53,6 +54,11 @@ public sealed class CapsuleHumanModel : HumanModel
     public override void PlayAttack()
     {
         PlayAttack(0);
+    }
+
+    public override void SetWeapon(Weapon newWeapon)
+    {
+        weapon = newWeapon;
     }
 
     public override void PlayAttack(int comboStep)
@@ -68,13 +74,16 @@ public sealed class CapsuleHumanModel : HumanModel
 
         bool isSpecialAttack = comboStep == 3;
         int variant = isSpecialAttack ? 3 : Mathf.Abs(comboStep) % 3;
-        float strength = isSpecialAttack ? 1.8f : variant == 2 ? 1.45f : 1f;
+        float baseStrength = isSpecialAttack ? 1.8f : variant == 2 ? 1.45f : 1f;
+        float strength = baseStrength * (weapon != null ? weapon.AttackAnimationStrength : 1f);
         float lateralOffset = variant == 1 ? attackForwardOffset * 0.65f :
             variant == 2 ? -attackForwardOffset * 0.45f : 0f;
         float yaw = variant == 1 ? -28f : variant == 2 ? 32f : 0f;
         float roll = variant == 1 ? -10f : variant == 2 ? 12f : 0f;
 
         float visualDuration = isSpecialAttack ? attackDuration * 3f : attackDuration;
+        if (weapon != null)
+            visualDuration /= weapon.AttackAnimationSpeed;
         float halfDuration = visualDuration * 0.5f;
         Vector3 attackPosition = defaultLocalPosition +
             Vector3.forward * (attackForwardOffset * strength) +

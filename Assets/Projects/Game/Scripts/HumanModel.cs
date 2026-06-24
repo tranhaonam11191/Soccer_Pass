@@ -7,6 +7,7 @@ using UnityEngine;
 /// </summary>
 public abstract class HumanModel : MonoBehaviour
 {
+    public virtual void SetWeapon(Weapon weapon) { }
     public abstract void PlayAttack();
     public virtual void PlayAttack(int comboStep) => PlayAttack();
     public virtual void PlayHit() { }

@@ -53,6 +53,9 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [SerializeField] private CharacterController characterController;
     [SerializeField] private HumanBehaviour combatTarget;
 
+    [Header("Weapon (optional)")]
+    [SerializeField] private Weapon equippedWeapon;
+
     [Header("Action timing")]
     [SerializeField, Min(0.01f)] private float attackDuration = 0.35f;
     [SerializeField, Min(0f)] private float attackCooldown = 0.15f;
@@ -82,7 +85,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     public virtual HumanFaction Faction => HumanFaction.Neutral;
     public int MaxHealth => Mathf.Max(1, maxHealth);
     public int CurrentHealth { get; private set; }
-    public int AttackDamage => Mathf.Max(1, attackDamage);
+    public int AttackDamage => ApplyWeaponAttackBonus(Mathf.Max(1, attackDamage));
     public int DefenceDamage => Mathf.Max(0, defenceDamage);
     public virtual int CurrentAttackDamage => AttackDamage;
     public virtual bool CurrentAttackCanBeBlocked => true;
@@ -93,6 +96,8 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         CurrentState == HumanActionState.KnockedDown ||
         CurrentState == HumanActionState.Recovering;
     public HumanBehaviour CombatTarget => combatTarget;
+    public Weapon EquippedWeapon => equippedWeapon;
+    public bool HasWeapon => equippedWeapon != null;
 
     protected virtual float CombatTurnSpeed => float.PositiveInfinity;
     protected virtual int AttackPresentationIndex => 0;
@@ -126,6 +131,27 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         if (characterController == null)
             characterController = GetComponent<CharacterController>();
 
+        if (equippedWeapon == null)
+            equippedWeapon = GetComponentInChildren<Weapon>(true);
+
+        humanModel?.SetWeapon(equippedWeapon);
+    }
+
+    public virtual void EquipWeapon(Weapon weapon)
+    {
+        if (equippedWeapon == weapon)
+            return;
+
+        equippedWeapon = weapon;
+        humanModel?.SetWeapon(equippedWeapon);
+    }
+
+    public virtual Weapon UnequipWeapon()
+    {
+        Weapon previousWeapon = equippedWeapon;
+        equippedWeapon = null;
+        humanModel?.SetWeapon(null);
+        return previousWeapon;
     }
 
     protected virtual void Update()
@@ -184,6 +210,9 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             humanModel?.PlayBlock();
             appliedDamage = DefenceDamage;
         }
+
+        if (equippedWeapon != null)
+            appliedDamage = equippedWeapon.ModifyIncomingDamage(appliedDamage, wasBlocked);
 
         if (appliedDamage <= 0)
             return false;
@@ -423,6 +452,13 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     protected virtual bool CanStartAction()
     {
         return isActiveAndEnabled && !IsDead && CurrentState == HumanActionState.Idle;
+    }
+
+    protected int ApplyWeaponAttackBonus(int baseDamage)
+    {
+        return equippedWeapon != null
+            ? equippedWeapon.ModifyAttackDamage(baseDamage)
+            : Mathf.Max(0, baseDamage);
     }
 
     protected virtual void OnAttackStarted() { }
