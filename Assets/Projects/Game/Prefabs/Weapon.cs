@@ -8,6 +8,13 @@ public abstract class Weapon : MonoBehaviour
     [SerializeField, Min(0)] private int guardedDamageReduction = 1;
 
     [Header("Animation profile")]
+    [Tooltip("Normal attack/combo clips. The combo index wraps around this list.")]
+    [SerializeField] private AnimationClip[] attackAnimations;
+    [SerializeField] private AnimationClip specialAttackAnimation;
+    [SerializeField] private AnimationClip chargeAttackAnimation;
+    [Tooltip("Enable Loop Time on this clip to loop while the character is guarding.")]
+    [SerializeField] private AnimationClip guardAnimation;
+    [SerializeField] private AnimationClip blockAnimation;
     [SerializeField, Min(0.01f)] private float attackAnimationSpeed = 1f;
     [SerializeField, Min(0f)] private float attackAnimationStrength = 1.25f;
 
@@ -16,6 +23,23 @@ public abstract class Weapon : MonoBehaviour
     public int GuardedDamageReduction => Mathf.Max(0, guardedDamageReduction);
     public float AttackAnimationSpeed => Mathf.Max(0.01f, attackAnimationSpeed);
     public float AttackAnimationStrength => Mathf.Max(0f, attackAnimationStrength);
+    public AnimationClip GuardAnimation => guardAnimation;
+    public AnimationClip BlockAnimation => blockAnimation;
+
+    public virtual AnimationClip GetAttackAnimation(int presentationIndex)
+    {
+        if (presentationIndex == 3 && specialAttackAnimation != null)
+            return specialAttackAnimation;
+
+        if (presentationIndex == 4 && chargeAttackAnimation != null)
+            return chargeAttackAnimation;
+
+        if (attackAnimations == null || attackAnimations.Length == 0)
+            return null;
+
+        int index = Mathf.Abs(presentationIndex) % attackAnimations.Length;
+        return attackAnimations[index];
+    }
 
     public virtual int ModifyAttackDamage(int baseDamage)
     {
