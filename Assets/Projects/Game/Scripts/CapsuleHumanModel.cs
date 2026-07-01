@@ -1,5 +1,8 @@
+using System;
 using DG.Tweening;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 /// <summary>
 /// Lightweight procedural presentation used by the temporary capsule model.
@@ -16,6 +19,16 @@ public sealed class CapsuleHumanModel : HumanModel
     }
 
     [SerializeField] private Transform animatedTransform;
+    [SerializeField] private Animator animator;
+
+    [Header("Model animation clips")]
+    [Tooltip("Looped while the model is not playing a one-shot action.")]
+    [SerializeField] private AnimationClip idleAnimation;
+    [Tooltip("Normal attack/combo clips. Combo index 0, 1, 2 maps to each entry.")]
+    [SerializeField] private AnimationClip[] attackAnimations;
+    [Tooltip("Hit reaction clips, played in sequence each time damage is taken.")]
+    [SerializeField] private AnimationClip[] hitAnimations;
+    [SerializeField, Min(0.01f)] private float modelAnimationSpeed = 1f;
 
     [Header("Attack effect")]
     [SerializeField, Min(0.01f)] private float attackDuration = 0.2f;
@@ -45,10 +58,18 @@ public sealed class CapsuleHumanModel : HumanModel
     private Tween presentationTween;
     private bool initialized;
     private Weapon weapon;
+    private PlayableGraph modelAnimationGraph;
+    private Tween modelAnimationTimer;
+    private int nextHitAnimationIndex;
 
     private void Awake()
     {
         EnsureInitialized();
+
+        if (animator == null)
+            animator = GetComponentInChildren<Animator>(true);
+
+        PlayIdleAnimation();
     }
 
     public override void PlayAttack()
@@ -58,7 +79,9 @@ public sealed class CapsuleHumanModel : HumanModel
 
     public override void SetWeapon(Weapon newWeapon)
     {
+        StopModelAnimation();
         weapon = newWeapon;
+        PlayIdleAnimation();
     }
 
     public override void PlayAttack(int comboStep)
@@ -71,6 +94,14 @@ public sealed class CapsuleHumanModel : HumanModel
         KillPresentationTween();
         RestoreDefaultPose();
         state = PresentationState.Attacking;
+
+        AnimationClip attackClip = GetAttackAnimation(comboStep);
+        if (PlayModelAnimation(attackClip, false, () =>
+        {
+            state = PresentationState.Idle;
+            PlayIdleAnimation();
+        }))
+            return;
 
         bool isSpecialAttack = comboStep == 3;
         int variant = isSpecialAttack ? 3 : Mathf.Abs(comboStep) % 3;
@@ -108,6 +139,7 @@ public sealed class CapsuleHumanModel : HumanModel
             presentationTween = null;
             state = PresentationState.Idle;
             RestoreDefaultPose();
+            PlayIdleAnimation();
         });
 
         presentationTween = sequence;
@@ -138,6 +170,14 @@ public sealed class CapsuleHumanModel : HumanModel
 
     public override void PlayHit()
     {
+        AnimationClip hitClip = GetNextHitAnimation();
+        if (PlayModelAnimation(hitClip, false, () =>
+        {
+            state = PresentationState.Idle;
+            PlayIdleAnimation();
+        }))
+            return;
+
         PlayReaction(
             -Vector3.forward * hitBackwardOffset,
             Quaternion.Euler(hitPitch, 0f, 0f),
@@ -147,11 +187,26 @@ public sealed class CapsuleHumanModel : HumanModel
 
     public override void PlayBlock()
     {
+        if (PlayModelAnimation(weapon != null ? weapon.BlockAnimation : null, false, PlayIdleAnimation))
+            return;
+
         PlayReaction(
             -Vector3.forward * (hitBackwardOffset * 0.5f),
             Quaternion.Euler(0f, 0f, 0f),
             Vector3.one * (1f + blockScalePunch),
             hitDuration * 0.75f);
+    }
+
+    public override void SetGuard(bool active)
+    {
+        if (!active)
+        {
+            StopModelAnimation();
+            PlayIdleAnimation();
+            return;
+        }
+
+        PlayModelAnimation(weapon != null ? weapon.GuardAnimation : null, true);
     }
 
     public override void PlayKnockDown()
@@ -205,6 +260,7 @@ public sealed class CapsuleHumanModel : HumanModel
             presentationTween = null;
             state = PresentationState.Idle;
             RestoreDefaultPose();
+            PlayIdleAnimation();
         });
 
         presentationTween = sequence;
@@ -217,6 +273,8 @@ public sealed class CapsuleHumanModel : HumanModel
         KillPresentationTween();
         state = PresentationState.Idle;
         RestoreDefaultPose();
+        nextHitAnimationIndex = 0;
+        PlayIdleAnimation();
     }
 
     private void EnsureInitialized()
@@ -231,6 +289,102 @@ public sealed class CapsuleHumanModel : HumanModel
         defaultLocalRotation = animatedTransform.localRotation;
         defaultLocalScale = animatedTransform.localScale;
         initialized = true;
+    }
+
+    private AnimationClip GetAttackAnimation(int comboStep)
+    {
+        AnimationClip weaponAttack = weapon != null
+            ? weapon.GetAttackAnimation(comboStep)
+            : null;
+        if (weaponAttack != null)
+            return weaponAttack;
+
+        if (comboStep < 0 || attackAnimations == null || comboStep >= attackAnimations.Length)
+            return null;
+
+        return attackAnimations[comboStep];
+    }
+
+    private AnimationClip GetNextHitAnimation()
+    {
+        if (hitAnimations == null || hitAnimations.Length == 0)
+            return null;
+
+        int index = Mathf.Abs(nextHitAnimationIndex) % hitAnimations.Length;
+        nextHitAnimationIndex++;
+        return hitAnimations[index];
+    }
+
+    private void PlayIdleAnimation()
+    {
+        if (state == PresentationState.Dead)
+            return;
+
+        PlayModelAnimation(idleAnimation, true);
+    }
+
+    private bool PlayModelAnimation(AnimationClip clip, bool loop, Action onComplete = null)
+    {
+        if (clip == null || animator == null)
+            return false;
+
+        StopModelAnimation();
+
+        modelAnimationGraph = PlayableGraph.Create($"{name} Model Animation");
+        modelAnimationGraph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+
+        AnimationClipPlayable playable = AnimationClipPlayable.Create(modelAnimationGraph, clip);
+        playable.SetApplyFootIK(false);
+        playable.SetApplyPlayableIK(false);
+        playable.SetSpeed(GetAnimationSpeed());
+
+        AnimationPlayableOutput output = AnimationPlayableOutput.Create(
+            modelAnimationGraph,
+            "Model Animation",
+            animator);
+        output.SetSourcePlayable(playable);
+        modelAnimationGraph.Play();
+
+        if (!loop)
+        {
+            float duration = clip.length / GetAnimationSpeed();
+            Tween timer = null;
+            timer = DOVirtual.DelayedCall(Mathf.Max(0.01f, duration), () =>
+            {
+                if (modelAnimationTimer != timer)
+                    return;
+
+                modelAnimationTimer = null;
+                DestroyModelAnimationGraph();
+                onComplete?.Invoke();
+            }).SetTarget(this);
+            modelAnimationTimer = timer;
+        }
+
+        return true;
+    }
+
+    private float GetAnimationSpeed()
+    {
+        float weaponSpeed = weapon != null ? weapon.AttackAnimationSpeed : 1f;
+        return Mathf.Max(0.01f, modelAnimationSpeed * weaponSpeed);
+    }
+
+    private void StopModelAnimation()
+    {
+        Tween timer = modelAnimationTimer;
+        modelAnimationTimer = null;
+
+        if (timer != null && timer.IsActive())
+            timer.Kill(false);
+
+        DestroyModelAnimationGraph();
+    }
+
+    private void DestroyModelAnimationGraph()
+    {
+        if (modelAnimationGraph.IsValid())
+            modelAnimationGraph.Destroy();
     }
 
     private void RestoreDefaultPose()
@@ -276,6 +430,7 @@ public sealed class CapsuleHumanModel : HumanModel
             presentationTween = null;
             state = PresentationState.Idle;
             RestoreDefaultPose();
+            PlayIdleAnimation();
         });
 
         presentationTween = sequence;
@@ -284,6 +439,8 @@ public sealed class CapsuleHumanModel : HumanModel
 
     private void KillPresentationTween()
     {
+        StopModelAnimation();
+
         Tween tween = presentationTween;
         presentationTween = null;
 
@@ -293,6 +450,7 @@ public sealed class CapsuleHumanModel : HumanModel
 
     private void OnDisable()
     {
+        StopModelAnimation();
         KillPresentationTween();
 
         if (!initialized)
@@ -304,6 +462,7 @@ public sealed class CapsuleHumanModel : HumanModel
 
     private void OnDestroy()
     {
+        StopModelAnimation();
         KillPresentationTween();
     }
 }
