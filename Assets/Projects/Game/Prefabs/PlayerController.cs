@@ -64,6 +64,12 @@ public class PlayerController : HumanBehaviour
     {
         if (CurrentState == HumanActionState.Attacking)
         {
+            if (IsFinalComboAttack)
+            {
+                comboAttackQueued = false;
+                return false;
+            }
+
             comboAttackQueued = true;
             return true;
         }
@@ -81,6 +87,8 @@ public class PlayerController : HumanBehaviour
         comboExpiresAt = Time.time + Mathf.Max(0.01f, comboResetTime);
         return true;
     }
+
+    private bool IsFinalComboAttack => currentComboIndex >= ComboLength - 1;
 
     public void ResetCombo()
     {

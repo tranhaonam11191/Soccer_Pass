@@ -25,12 +25,19 @@ public sealed class YBotHumanModel : HumanModel
     [SerializeField] private AnimationClip walkingAnimation;
     [SerializeField] private AnimationClip[] attackAnimations;
     [SerializeField] private AnimationClip[] hitAnimations;
+    [SerializeField] private AvatarMask upperBodyActionMask;
     [SerializeField, Min(0.01f)] private float animationSpeed = 1f;
+    [SerializeField, Min(0.01f)] private float actionBlendDuration = 0.05f;
+    [SerializeField, Min(0.01f)] private float locomotionBlendDuration = 0.08f;
 
     private PresentationState state;
     private Weapon weapon;
     private PlayableGraph animationGraph;
+    private AnimationClipPlayable currentPlayable;
+    private AnimationMixerPlayable currentMixer;
     private Tween animationTimer;
+    private Tween transitionTween;
+    private AnimationClip currentClip;
     private AnimationClip currentLoopClip;
     private bool moving;
     private int nextHitAnimationIndex;
@@ -73,7 +80,7 @@ public sealed class YBotHumanModel : HumanModel
         EnsureRuntimeReady();
         state = PresentationState.Attacking;
         AnimationClip clip = GetAttackAnimation(comboStep);
-        if (!PlayAnimation(clip, false, CompleteAction))
+        if (!PlayAnimation(clip, false, CompleteAction, -1f, true, ShouldUseUpperBodyMask(comboStep)))
             CompleteAction();
     }
 
@@ -85,13 +92,13 @@ public sealed class YBotHumanModel : HumanModel
         EnsureRuntimeReady();
         state = PresentationState.Reacting;
         AnimationClip clip = GetNextHitAnimation();
-        if (!PlayAnimation(clip, false, CompleteAction))
+        if (!PlayAnimation(clip, false, CompleteAction, -1f, true, true))
             CompleteAction();
     }
 
     public override void PlayBlock()
     {
-        if (weapon != null && PlayAnimation(weapon.BlockAnimation, false, CompleteAction))
+        if (weapon != null && PlayAnimation(weapon.BlockAnimation, false, CompleteAction, -1f, true, true))
             return;
 
         PlayHit();
@@ -104,7 +111,7 @@ public sealed class YBotHumanModel : HumanModel
 
         if (active && weapon != null && weapon.GuardAnimation != null)
         {
-            PlayAnimation(weapon.GuardAnimation, true);
+            PlayAnimation(weapon.GuardAnimation, true, null, -1f, true, true);
             return;
         }
 
@@ -219,18 +226,34 @@ public sealed class YBotHumanModel : HumanModel
         if (clip == currentLoopClip && animationGraph.IsValid() && animationTimer == null)
             return;
 
-        PlayAnimation(clip, true);
+        PlayAnimation(clip, true, null, locomotionBlendDuration, false, false);
     }
 
-    private bool PlayAnimation(AnimationClip clip, bool loop, Action onComplete = null)
+    private bool PlayAnimation(
+        AnimationClip clip,
+        bool loop,
+        Action onComplete = null,
+        float blendDuration = -1f,
+        bool actionLayer = true,
+        bool useUpperBodyMask = true)
     {
         EnsureRuntimeReady();
 
         if (clip == null || animator == null)
             return false;
 
-        StopAnimation();
+        StopTimers();
+        AnimationClip previousClip = currentClip;
+        double previousTime = currentPlayable.IsValid() ? currentPlayable.GetTime() : 0d;
+        float previousSpeed = currentPlayable.IsValid() ? (float)currentPlayable.GetSpeed() : GetSpeed();
+        DestroyGraph();
+
         currentLoopClip = loop ? clip : null;
+        currentClip = clip;
+        float speed = GetSpeed();
+        float transitionDuration = Mathf.Max(
+            0.01f,
+            blendDuration >= 0f ? blendDuration : actionBlendDuration);
 
         animationGraph = PlayableGraph.Create($"{name} Animation");
         animationGraph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
@@ -238,18 +261,77 @@ public sealed class YBotHumanModel : HumanModel
         AnimationClipPlayable playable = AnimationClipPlayable.Create(animationGraph, clip);
         playable.SetApplyFootIK(false);
         playable.SetApplyPlayableIK(false);
-        playable.SetSpeed(GetSpeed());
+        playable.SetSpeed(speed);
+        currentPlayable = playable;
+
+        bool canBlend = previousClip != null && previousClip != clip && transitionDuration > 0.01f;
+        Playable clipRoot = playable;
+        if (canBlend)
+        {
+            AnimationClipPlayable previousPlayable =
+                AnimationClipPlayable.Create(animationGraph, previousClip);
+            previousPlayable.SetApplyFootIK(false);
+            previousPlayable.SetApplyPlayableIK(false);
+            previousPlayable.SetSpeed(previousSpeed);
+            previousPlayable.SetTime(WrapClipTime(previousClip, previousTime));
+
+            currentMixer = AnimationMixerPlayable.Create(animationGraph, 2);
+            animationGraph.Connect(previousPlayable, 0, currentMixer, 0);
+            animationGraph.Connect(playable, 0, currentMixer, 1);
+            currentMixer.SetInputWeight(0, 1f);
+            currentMixer.SetInputWeight(1, 0f);
+            clipRoot = currentMixer;
+
+            Tween tween = null;
+            tween = DOVirtual.Float(0f, 1f, transitionDuration, weight =>
+            {
+                if (transitionTween != tween || !currentMixer.IsValid())
+                    return;
+
+                currentMixer.SetInputWeight(0, 1f - weight);
+                currentMixer.SetInputWeight(1, weight);
+            })
+            .SetEase(Ease.OutQuad)
+            .SetTarget(this)
+            .OnComplete(() =>
+            {
+                if (transitionTween != tween)
+                    return;
+
+                transitionTween = null;
+                if (!currentMixer.IsValid())
+                    return;
+
+                currentMixer.SetInputWeight(0, 0f);
+                currentMixer.SetInputWeight(1, 1f);
+            });
+            transitionTween = tween;
+        }
+        else
+        {
+            currentMixer = default;
+        }
 
         AnimationPlayableOutput output = AnimationPlayableOutput.Create(
             animationGraph,
             "YBot Animation",
             animator);
-        output.SetSourcePlayable(playable);
+
+        if (actionLayer)
+        {
+            Playable layeredRoot = CreateLayeredActionRoot(clipRoot, useUpperBodyMask);
+            output.SetSourcePlayable(layeredRoot);
+        }
+        else
+        {
+            output.SetSourcePlayable(clipRoot);
+        }
+
         animationGraph.Play();
 
         if (!loop)
         {
-            float duration = clip.length / GetSpeed();
+            float duration = clip.length / speed;
             Tween timer = null;
             timer = DOVirtual.DelayedCall(Mathf.Max(0.01f, duration), () =>
             {
@@ -264,6 +346,51 @@ public sealed class YBotHumanModel : HumanModel
         }
 
         return true;
+    }
+
+    private Playable CreateLayeredActionRoot(Playable actionRoot, bool useUpperBodyMask)
+    {
+        AnimationClip locomotionClip = GetLocomotionClip();
+        if (locomotionClip == null)
+            return actionRoot;
+
+        AnimationClipPlayable locomotionPlayable =
+            AnimationClipPlayable.Create(animationGraph, locomotionClip);
+        locomotionPlayable.SetApplyFootIK(false);
+        locomotionPlayable.SetApplyPlayableIK(false);
+        locomotionPlayable.SetSpeed(animationSpeed);
+
+        AnimationLayerMixerPlayable layerMixer =
+            AnimationLayerMixerPlayable.Create(animationGraph, 2);
+        animationGraph.Connect(locomotionPlayable, 0, layerMixer, 0);
+        animationGraph.Connect(actionRoot, 0, layerMixer, 1);
+        layerMixer.SetInputWeight(0, 1f);
+        layerMixer.SetInputWeight(1, 1f);
+
+        if (useUpperBodyMask && upperBodyActionMask != null)
+            layerMixer.SetLayerMaskFromAvatarMask(1, upperBodyActionMask);
+
+        return layerMixer;
+    }
+
+    private AnimationClip GetLocomotionClip()
+    {
+        return moving && walkingAnimation != null
+            ? walkingAnimation
+            : idleAnimation;
+    }
+
+    private bool ShouldUseUpperBodyMask(int comboStep)
+    {
+        return Mathf.Abs(comboStep) % 3 != 2;
+    }
+
+    private static double WrapClipTime(AnimationClip clip, double time)
+    {
+        if (clip == null || clip.length <= 0f)
+            return 0d;
+
+        return time % clip.length;
     }
 
     private void EnsureRuntimeReady()
@@ -285,6 +412,9 @@ public sealed class YBotHumanModel : HumanModel
 
         if (walkingAnimation == null)
             walkingAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Walking.fbx", "Walking");
+
+        if (upperBodyActionMask == null)
+            upperBodyActionMask = LoadOrCreateUpperBodyMask();
 
         if (attackAnimations == null || attackAnimations.Length != 3 ||
             attackAnimations[0] == null || attackAnimations[1] == null || attackAnimations[2] == null)
@@ -341,6 +471,32 @@ public sealed class YBotHumanModel : HumanModel
 
         return AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
     }
+
+    private static AvatarMask LoadOrCreateUpperBodyMask()
+    {
+        const string maskPath = "Assets/Projects/Game/Prefabs/Animations/YBotUpperBodyAction.mask";
+        AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
+        if (mask != null)
+            return mask;
+
+        mask = new AvatarMask();
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Root, false);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Body, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Head, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftArm, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftHandIK, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightHandIK, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg, false);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightLeg, false);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFootIK, false);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFootIK, false);
+        AssetDatabase.CreateAsset(mask, maskPath);
+        AssetDatabase.SaveAssets();
+        return mask;
+    }
 #endif
 
     private float GetSpeed()
@@ -351,13 +507,23 @@ public sealed class YBotHumanModel : HumanModel
 
     private void StopAnimation()
     {
-        Tween timer = animationTimer;
-        animationTimer = null;
-
-        if (timer != null && timer.IsActive())
-            timer.Kill(false);
-
+        StopTimers();
         DestroyGraph();
+    }
+
+    private void StopTimers()
+    {
+        KillTween(ref animationTimer);
+        KillTween(ref transitionTween);
+    }
+
+    private static void KillTween(ref Tween tween)
+    {
+        Tween activeTween = tween;
+        tween = null;
+
+        if (activeTween != null && activeTween.IsActive())
+            activeTween.Kill(false);
     }
 
     private void DestroyGraph()
@@ -365,6 +531,9 @@ public sealed class YBotHumanModel : HumanModel
         if (animationGraph.IsValid())
             animationGraph.Destroy();
 
+        currentPlayable = default;
+        currentMixer = default;
+        currentClip = null;
         currentLoopClip = null;
     }
 

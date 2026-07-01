@@ -722,6 +722,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             !IsDead &&
             isActiveAndEnabled &&
             (CurrentState == HumanActionState.Idle ||
+             CurrentState == HumanActionState.Attacking ||
              CurrentState == HumanActionState.Guarding ||
              CurrentState == HumanActionState.SideStepping ||
              CurrentState == HumanActionState.Dodging);
