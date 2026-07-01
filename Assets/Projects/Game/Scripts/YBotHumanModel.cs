@@ -25,6 +25,7 @@ public sealed class YBotHumanModel : HumanModel
     [SerializeField] private AnimationClip walkingAnimation;
     [SerializeField] private AnimationClip[] attackAnimations;
     [SerializeField] private AnimationClip[] hitAnimations;
+    [SerializeField] private AnimationClip deathAnimation;
     [SerializeField] private AvatarMask upperBodyActionMask;
     [SerializeField, Min(0.01f)] private float animationSpeed = 1f;
     [SerializeField, Min(0.01f)] private float actionBlendDuration = 0.05f;
@@ -132,7 +133,11 @@ public sealed class YBotHumanModel : HumanModel
     public override void PlayDeath()
     {
         state = PresentationState.Dead;
-        StopAnimation();
+        moving = false;
+        EnsureRuntimeReady();
+
+        if (!PlayAnimation(deathAnimation, false, null, -1f, false, false, true))
+            StopAnimation();
     }
 
     public override void ResetPresentation()
@@ -235,7 +240,8 @@ public sealed class YBotHumanModel : HumanModel
         Action onComplete = null,
         float blendDuration = -1f,
         bool actionLayer = true,
-        bool useUpperBodyMask = true)
+        bool useUpperBodyMask = true,
+        bool holdFinalPose = false)
     {
         EnsureRuntimeReady();
 
@@ -339,7 +345,22 @@ public sealed class YBotHumanModel : HumanModel
                     return;
 
                 animationTimer = null;
-                DestroyGraph();
+                if (holdFinalPose)
+                {
+                    if (currentPlayable.IsValid())
+                    {
+                        currentPlayable.SetTime(clip.length);
+                        currentPlayable.SetSpeed(0d);
+                    }
+
+                    if (animationGraph.IsValid())
+                        animationGraph.Evaluate(0f);
+                }
+                else
+                {
+                    DestroyGraph();
+                }
+
                 onComplete?.Invoke();
             }).SetTarget(this);
             animationTimer = timer;
@@ -412,6 +433,9 @@ public sealed class YBotHumanModel : HumanModel
 
         if (walkingAnimation == null)
             walkingAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Walking.fbx", "Walking");
+
+        if (deathAnimation == null)
+            deathAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Death.anim", "Death");
 
         if (upperBodyActionMask == null)
             upperBodyActionMask = LoadOrCreateUpperBodyMask();
