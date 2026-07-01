@@ -3,6 +3,9 @@ using DG.Tweening;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 public sealed class YBotHumanModel : HumanModel
 {
@@ -37,8 +40,17 @@ public sealed class YBotHumanModel : HumanModel
         if (animatedTransform == null)
             animatedTransform = transform;
 
+        EnsureAnimationReferences();
         animator = ResolveAnimator();
         PlayLocomotionAnimation();
+    }
+
+    private void OnValidate()
+    {
+        if (animatedTransform == null)
+            animatedTransform = transform;
+
+        EnsureAnimationReferences();
     }
 
     public override void SetWeapon(Weapon weapon)
@@ -58,6 +70,7 @@ public sealed class YBotHumanModel : HumanModel
         if (state == PresentationState.Dead)
             return;
 
+        EnsureRuntimeReady();
         state = PresentationState.Attacking;
         AnimationClip clip = GetAttackAnimation(comboStep);
         if (!PlayAnimation(clip, false, CompleteAction))
@@ -69,6 +82,7 @@ public sealed class YBotHumanModel : HumanModel
         if (state == PresentationState.Dead)
             return;
 
+        EnsureRuntimeReady();
         state = PresentationState.Reacting;
         AnimationClip clip = GetNextHitAnimation();
         if (!PlayAnimation(clip, false, CompleteAction))
@@ -124,31 +138,35 @@ public sealed class YBotHumanModel : HumanModel
 
     private Animator ResolveAnimator()
     {
-        if (animator != null && animator.transform != transform)
-            return animator;
-
-        Animator childAnimator = GetComponentInChildren<Animator>(true);
-        if (childAnimator != null && childAnimator.transform != transform)
-            return childAnimator;
-
-        if (animatedTransform == null || animatedTransform.childCount == 0)
-            return animator != null ? animator : GetComponent<Animator>();
-
-        Transform modelRoot = animatedTransform.GetChild(0);
-        Animator modelAnimator = modelRoot.GetComponent<Animator>();
-        if (modelAnimator == null)
-            modelAnimator = modelRoot.gameObject.AddComponent<Animator>();
-
         Animator fallback = animator != null ? animator : GetComponent<Animator>();
+        Transform targetRoot = GetAnimationTargetRoot();
+        Animator targetAnimator = targetRoot.GetComponent<Animator>();
+        if (targetAnimator == null)
+            targetAnimator = targetRoot.gameObject.AddComponent<Animator>();
+
         if (fallback != null)
         {
-            modelAnimator.avatar = fallback.avatar;
-            modelAnimator.applyRootMotion = fallback.applyRootMotion;
-            modelAnimator.cullingMode = fallback.cullingMode;
-            modelAnimator.updateMode = fallback.updateMode;
+            if (targetAnimator.avatar == null)
+                targetAnimator.avatar = fallback.avatar;
+
+            targetAnimator.applyRootMotion = fallback.applyRootMotion;
+            targetAnimator.cullingMode = fallback.cullingMode;
+            targetAnimator.updateMode = fallback.updateMode;
         }
 
-        return modelAnimator;
+        if (targetAnimator.avatar == null)
+            targetAnimator.avatar = LoadIdleAvatar();
+
+        targetAnimator.enabled = true;
+        targetAnimator.Rebind();
+        targetAnimator.Update(0f);
+        return targetAnimator;
+    }
+
+    private Transform GetAnimationTargetRoot()
+    {
+        Transform root = animatedTransform != null ? animatedTransform : transform;
+        return root.childCount > 0 ? root.GetChild(0) : root;
     }
 
     private AnimationClip GetAttackAnimation(int comboStep)
@@ -188,6 +206,7 @@ public sealed class YBotHumanModel : HumanModel
         if (state == PresentationState.Dead)
             return;
 
+        EnsureRuntimeReady();
         AnimationClip clip = moving && walkingAnimation != null
             ? walkingAnimation
             : idleAnimation;
@@ -205,6 +224,8 @@ public sealed class YBotHumanModel : HumanModel
 
     private bool PlayAnimation(AnimationClip clip, bool loop, Action onComplete = null)
     {
+        EnsureRuntimeReady();
+
         if (clip == null || animator == null)
             return false;
 
@@ -244,6 +265,83 @@ public sealed class YBotHumanModel : HumanModel
 
         return true;
     }
+
+    private void EnsureRuntimeReady()
+    {
+        if (animatedTransform == null)
+            animatedTransform = transform;
+
+        EnsureAnimationReferences();
+
+        if (animator == null)
+            animator = ResolveAnimator();
+    }
+
+    private void EnsureAnimationReferences()
+    {
+#if UNITY_EDITOR
+        if (idleAnimation == null)
+            idleAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Idle.fbx", "Idle");
+
+        if (walkingAnimation == null)
+            walkingAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Walking.fbx", "Walking");
+
+        if (attackAnimations == null || attackAnimations.Length != 3 ||
+            attackAnimations[0] == null || attackAnimations[1] == null || attackAnimations[2] == null)
+        {
+            attackAnimations = new[]
+            {
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Punching.fbx", "Punching"),
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Punching_2.fbx", "Punching_2"),
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Kicking.fbx", "Kicking")
+            };
+        }
+
+        if (hitAnimations == null || hitAnimations.Length != 2 ||
+            hitAnimations[0] == null || hitAnimations[1] == null)
+        {
+            hitAnimations = new[]
+            {
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Hit To Body.fbx", "Hit To Body"),
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Kidney Hit.fbx", "Kidney Hit")
+            };
+        }
+#endif
+    }
+
+    private Avatar LoadIdleAvatar()
+    {
+#if UNITY_EDITOR
+        UnityEngine.Object[] assets =
+            AssetDatabase.LoadAllAssetsAtPath("Assets/Projects/Game/Prefabs/Animations/Idle.fbx");
+        for (int i = 0; i < assets.Length; i++)
+        {
+            if (assets[i] is Avatar avatar)
+                return avatar;
+        }
+#endif
+        return null;
+    }
+
+#if UNITY_EDITOR
+    private static AnimationClip LoadClip(string path, string clipName)
+    {
+        UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(path);
+        for (int i = 0; i < assets.Length; i++)
+        {
+            if (assets[i] is AnimationClip clip && clip.name == clipName)
+                return clip;
+        }
+
+        for (int i = 0; i < assets.Length; i++)
+        {
+            if (assets[i] is AnimationClip clip)
+                return clip;
+        }
+
+        return AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+    }
+#endif
 
     private float GetSpeed()
     {
