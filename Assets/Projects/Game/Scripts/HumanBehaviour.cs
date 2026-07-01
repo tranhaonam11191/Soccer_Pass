@@ -120,6 +120,8 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     private Tween forcedMovementTween;
     private float automaticHitAt;
     private bool attackHitResolved;
+    private Vector3 lastMovementSamplePosition;
+    private bool movingPresentationActive;
 
     protected virtual void Awake()
     {
@@ -158,6 +160,11 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     {
         TickBehaviour();
         FaceCombatTarget();
+    }
+
+    protected virtual void LateUpdate()
+    {
+        UpdateMovementPresentation();
     }
 
     public virtual void SetCombatTarget(HumanBehaviour newTarget)
@@ -708,6 +715,28 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         OnActionCompleted(completed);
     }
 
+    private void UpdateMovementPresentation()
+    {
+        Vector3 currentPosition = transform.position;
+        bool canShowMovement =
+            !IsDead &&
+            isActiveAndEnabled &&
+            (CurrentState == HumanActionState.Idle ||
+             CurrentState == HumanActionState.Guarding ||
+             CurrentState == HumanActionState.SideStepping ||
+             CurrentState == HumanActionState.Dodging);
+        bool isMoving = canShowMovement &&
+            (currentPosition - lastMovementSamplePosition).sqrMagnitude > 0.000001f;
+
+        lastMovementSamplePosition = currentPosition;
+
+        if (movingPresentationActive == isMoving)
+            return;
+
+        movingPresentationActive = isMoving;
+        humanModel?.SetMoving(isMoving);
+    }
+
     protected virtual void OnDisable()
     {
         if (CurrentState == HumanActionState.Guarding)
@@ -715,12 +744,16 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
         KillLateralTween();
         KillForcedMovementTween();
+        movingPresentationActive = false;
+        humanModel?.SetMoving(false);
         CurrentState = HumanActionState.Disabled;
     }
 
     protected virtual void OnEnable()
     {
         CurrentState = HumanActionState.Idle;
+        lastMovementSamplePosition = transform.position;
+        movingPresentationActive = false;
 
         if (resetHealthOnEnable || CurrentHealth <= 0)
             ResetHealth();

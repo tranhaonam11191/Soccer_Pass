@@ -24,6 +24,8 @@ public sealed class CapsuleHumanModel : HumanModel
     [Header("Model animation clips")]
     [Tooltip("Looped while the model is not playing a one-shot action.")]
     [SerializeField] private AnimationClip idleAnimation;
+    [Tooltip("Looped while the human is moving without a higher priority action.")]
+    [SerializeField] private AnimationClip walkingAnimation;
     [Tooltip("Normal attack/combo clips. Combo index 0, 1, 2 maps to each entry.")]
     [SerializeField] private AnimationClip[] attackAnimations;
     [Tooltip("Hit reaction clips, played in sequence each time damage is taken.")]
@@ -61,15 +63,16 @@ public sealed class CapsuleHumanModel : HumanModel
     private PlayableGraph modelAnimationGraph;
     private Tween modelAnimationTimer;
     private int nextHitAnimationIndex;
+    private bool moving;
+    private AnimationClip currentLoopClip;
 
     private void Awake()
     {
         EnsureInitialized();
 
-        if (animator == null)
-            animator = GetComponentInChildren<Animator>(true);
+        animator = ResolveAnimator();
 
-        PlayIdleAnimation();
+        PlayLocomotionAnimation();
     }
 
     public override void PlayAttack()
@@ -81,7 +84,7 @@ public sealed class CapsuleHumanModel : HumanModel
     {
         StopModelAnimation();
         weapon = newWeapon;
-        PlayIdleAnimation();
+        PlayLocomotionAnimation();
     }
 
     public override void PlayAttack(int comboStep)
@@ -99,7 +102,7 @@ public sealed class CapsuleHumanModel : HumanModel
         if (PlayModelAnimation(attackClip, false, () =>
         {
             state = PresentationState.Idle;
-            PlayIdleAnimation();
+            PlayLocomotionAnimation();
         }))
             return;
 
@@ -139,7 +142,7 @@ public sealed class CapsuleHumanModel : HumanModel
             presentationTween = null;
             state = PresentationState.Idle;
             RestoreDefaultPose();
-            PlayIdleAnimation();
+            PlayLocomotionAnimation();
         });
 
         presentationTween = sequence;
@@ -174,7 +177,7 @@ public sealed class CapsuleHumanModel : HumanModel
         if (PlayModelAnimation(hitClip, false, () =>
         {
             state = PresentationState.Idle;
-            PlayIdleAnimation();
+            PlayLocomotionAnimation();
         }))
             return;
 
@@ -187,7 +190,7 @@ public sealed class CapsuleHumanModel : HumanModel
 
     public override void PlayBlock()
     {
-        if (PlayModelAnimation(weapon != null ? weapon.BlockAnimation : null, false, PlayIdleAnimation))
+        if (PlayModelAnimation(weapon != null ? weapon.BlockAnimation : null, false, PlayLocomotionAnimation))
             return;
 
         PlayReaction(
@@ -202,11 +205,24 @@ public sealed class CapsuleHumanModel : HumanModel
         if (!active)
         {
             StopModelAnimation();
-            PlayIdleAnimation();
+            PlayLocomotionAnimation();
             return;
         }
 
         PlayModelAnimation(weapon != null ? weapon.GuardAnimation : null, true);
+    }
+
+    public override void SetMoving(bool active)
+    {
+        if (moving == active)
+            return;
+
+        moving = active;
+
+        if (state != PresentationState.Idle)
+            return;
+
+        PlayLocomotionAnimation();
     }
 
     public override void PlayKnockDown()
@@ -260,7 +276,7 @@ public sealed class CapsuleHumanModel : HumanModel
             presentationTween = null;
             state = PresentationState.Idle;
             RestoreDefaultPose();
-            PlayIdleAnimation();
+            PlayLocomotionAnimation();
         });
 
         presentationTween = sequence;
@@ -274,7 +290,7 @@ public sealed class CapsuleHumanModel : HumanModel
         state = PresentationState.Idle;
         RestoreDefaultPose();
         nextHitAnimationIndex = 0;
-        PlayIdleAnimation();
+        PlayLocomotionAnimation();
     }
 
     private void EnsureInitialized()
@@ -289,6 +305,44 @@ public sealed class CapsuleHumanModel : HumanModel
         defaultLocalRotation = animatedTransform.localRotation;
         defaultLocalScale = animatedTransform.localScale;
         initialized = true;
+    }
+
+    private Animator ResolveAnimator()
+    {
+        Animator[] animators = GetComponentsInChildren<Animator>(true);
+        Animator fallbackAnimator = null;
+        for (int i = 0; i < animators.Length; i++)
+        {
+            Animator candidate = animators[i];
+            if (candidate != null && candidate.transform != transform)
+                return candidate;
+
+            if (candidate != null)
+                fallbackAnimator = candidate;
+        }
+
+        if (fallbackAnimator == null)
+            fallbackAnimator = animator;
+
+        if (animatedTransform != null && animatedTransform.childCount > 0)
+        {
+            Transform modelRoot = animatedTransform.GetChild(0);
+            Animator modelAnimator = modelRoot.GetComponent<Animator>();
+            if (modelAnimator == null)
+                modelAnimator = modelRoot.gameObject.AddComponent<Animator>();
+
+            if (fallbackAnimator != null)
+            {
+                modelAnimator.avatar = fallbackAnimator.avatar;
+                modelAnimator.applyRootMotion = fallbackAnimator.applyRootMotion;
+                modelAnimator.cullingMode = fallbackAnimator.cullingMode;
+                modelAnimator.updateMode = fallbackAnimator.updateMode;
+            }
+
+            return modelAnimator;
+        }
+
+        return fallbackAnimator;
     }
 
     private AnimationClip GetAttackAnimation(int comboStep)
@@ -315,12 +369,25 @@ public sealed class CapsuleHumanModel : HumanModel
         return hitAnimations[index];
     }
 
-    private void PlayIdleAnimation()
+    private void PlayLocomotionAnimation()
     {
         if (state == PresentationState.Dead)
             return;
 
-        PlayModelAnimation(idleAnimation, true);
+        AnimationClip clip = moving && walkingAnimation != null
+            ? walkingAnimation
+            : idleAnimation;
+
+        PlayLoopAnimation(clip);
+    }
+
+    private void PlayLoopAnimation(AnimationClip clip)
+    {
+        if (clip == currentLoopClip && modelAnimationGraph.IsValid() && modelAnimationTimer == null)
+            return;
+
+        if (PlayModelAnimation(clip, true))
+            currentLoopClip = clip;
     }
 
     private bool PlayModelAnimation(AnimationClip clip, bool loop, Action onComplete = null)
@@ -329,6 +396,7 @@ public sealed class CapsuleHumanModel : HumanModel
             return false;
 
         StopModelAnimation();
+        currentLoopClip = loop ? clip : null;
 
         modelAnimationGraph = PlayableGraph.Create($"{name} Model Animation");
         modelAnimationGraph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
@@ -385,6 +453,8 @@ public sealed class CapsuleHumanModel : HumanModel
     {
         if (modelAnimationGraph.IsValid())
             modelAnimationGraph.Destroy();
+
+        currentLoopClip = null;
     }
 
     private void RestoreDefaultPose()
@@ -430,7 +500,7 @@ public sealed class CapsuleHumanModel : HumanModel
             presentationTween = null;
             state = PresentationState.Idle;
             RestoreDefaultPose();
-            PlayIdleAnimation();
+            PlayLocomotionAnimation();
         });
 
         presentationTween = sequence;

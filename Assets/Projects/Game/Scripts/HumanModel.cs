@@ -18,6 +18,7 @@ public abstract class HumanModel : MonoBehaviour
     public abstract void ResetPresentation();
 
     public virtual void SetGuard(bool active) { }
+    public virtual void SetMoving(bool active) { }
     public virtual void PlaySideStep(LateralDirection direction) { }
     public virtual void PlayDodge(LateralDirection direction) { }
 }
