@@ -96,6 +96,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7398204651284993003, guid: c102fc80fc634404b9047ac41a0b0d53, type: 3}
+      propertyPath: idleAnimation
+      value: 
+      objectReference: {fileID: 7400000, guid: e0b246afdd2e5d344b5aaeb6ec116731, type: 2}
+    - target: {fileID: 7398204651284993003, guid: c102fc80fc634404b9047ac41a0b0d53, type: 3}
+      propertyPath: walkingAnimation
+      value: 
+      objectReference: {fileID: 7400000, guid: 6abc8bf509f0bd34a9fca4572621745a, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
