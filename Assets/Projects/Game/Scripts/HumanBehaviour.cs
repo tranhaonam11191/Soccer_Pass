@@ -288,6 +288,13 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         HealthChanged?.Invoke(CurrentHealth, MaxHealth);
     }
 
+    protected void ForceResetPresentation()
+    {
+        movingPresentationActive = false;
+        lastMovementSamplePosition = transform.position;
+        humanModel?.ResetPresentation();
+    }
+
     /// <summary>
     /// Can be called by an animation event on the exact impact frame. Disable
     /// useAutomaticAttackHit when animation events become the source of truth.

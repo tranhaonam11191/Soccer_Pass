@@ -106,6 +106,7 @@ public class PlayerController : HumanBehaviour
 
         ResetCombo();
         Interrupt(HumanActionState.Idle);
+        ForceResetPresentation();
         SetCombatTarget(null);
 
         Vector3 targetPosition = destination.position;
