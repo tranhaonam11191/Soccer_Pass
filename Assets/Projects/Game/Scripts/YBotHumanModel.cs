@@ -356,12 +356,14 @@ public sealed class YBotHumanModel : HumanModel
                     if (animationGraph.IsValid())
                         animationGraph.Evaluate(0f);
                 }
+                else if (onComplete != null)
+                {
+                    onComplete.Invoke();
+                }
                 else
                 {
                     DestroyGraph();
                 }
-
-                onComplete?.Invoke();
             }).SetTarget(this);
             animationTimer = timer;
         }
