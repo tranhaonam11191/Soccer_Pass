@@ -9,6 +9,14 @@ using UnityEditor;
 
 public sealed class YBotHumanModel : HumanModel
 {
+    [Serializable]
+    private struct AttackHitWindow
+    {
+        public HumanAttackLimb limb;
+        [Min(0f)] public float enableAt;
+        [Min(0f)] public float disableAt;
+    }
+
     private enum PresentationState
     {
         Idle,
@@ -17,20 +25,40 @@ public sealed class YBotHumanModel : HumanModel
         Dead
     }
 
+    private enum HumanAttackLimb
+    {
+        Hand,
+        Foot
+    }
+
     [SerializeField] private Transform animatedTransform;
     [SerializeField] private Animator animator;
+    [SerializeField] private HumanHitCollider[] handHitColliders;
+    [SerializeField] private HumanHitCollider[] footHitColliders;
+    [SerializeField] private HumanHurtCollider headHurtCollider;
+    [SerializeField] private HumanHurtCollider bodyHurtCollider;
 
     [Header("Animation clips")]
     [SerializeField] private AnimationClip idleAnimation;
     [SerializeField] private AnimationClip walkingAnimation;
     [SerializeField] private AnimationClip[] attackAnimations;
     [SerializeField] private AnimationClip[] hitAnimations;
+    [SerializeField] private AnimationClip[] bodyHitAnimations;
+    [SerializeField] private AnimationClip[] headHitAnimations;
     [SerializeField] private AnimationClip deathAnimation;
     [SerializeField] private AvatarMask upperBodyActionMask;
     [SerializeField, Min(0.01f)] private float animationSpeed = 1f;
     [SerializeField, Min(0.01f)] private float attackAnimationSpeedMultiplier = 1.25f;
     [SerializeField, Min(0.01f)] private float actionBlendDuration = 0.05f;
     [SerializeField, Min(0.01f)] private float locomotionBlendDuration = 0.08f;
+
+    [Header("Hit collider windows")]
+    [SerializeField] private AttackHitWindow[] attackHitWindows =
+    {
+        new AttackHitWindow { limb = HumanAttackLimb.Hand, enableAt = 0.18f, disableAt = 0.32f },
+        new AttackHitWindow { limb = HumanAttackLimb.Hand, enableAt = 0.18f, disableAt = 0.34f },
+        new AttackHitWindow { limb = HumanAttackLimb.Foot, enableAt = 0.30f, disableAt = 0.48f }
+    };
 
     private PresentationState state;
     private Weapon weapon;
@@ -43,12 +71,16 @@ public sealed class YBotHumanModel : HumanModel
     private AnimationClip currentLoopClip;
     private bool moving;
     private int nextHitAnimationIndex;
+    private int nextHeadHitAnimationIndex;
+    private int currentAttackId;
+    private Tween hitWindowTween;
 
     private void Awake()
     {
         if (animatedTransform == null)
             animatedTransform = transform;
 
+        EnsureColliderReferences(true);
         EnsureAnimationReferences();
         animator = ResolveAnimator();
         PlayLocomotionAnimation();
@@ -59,7 +91,9 @@ public sealed class YBotHumanModel : HumanModel
         if (animatedTransform == null)
             animatedTransform = transform;
 
+        EnsureColliderReferences(false);
         EnsureAnimationReferences();
+        DisableHitColliders();
     }
 
     public override void SetWeapon(Weapon weapon)
@@ -81,6 +115,7 @@ public sealed class YBotHumanModel : HumanModel
 
         EnsureRuntimeReady();
         state = PresentationState.Attacking;
+        currentAttackId++;
         AnimationClip clip = GetAttackAnimation(comboStep);
         if (!PlayAnimation(
                 clip,
@@ -93,17 +128,25 @@ public sealed class YBotHumanModel : HumanModel
                 attackAnimationSpeedMultiplier))
         {
             CompleteAction();
+            return;
         }
+
+        StartHitWindow(comboStep);
     }
 
     public override void PlayHit()
+    {
+        PlayHit(HitRegion.Body);
+    }
+
+    public override void PlayHit(HitRegion region)
     {
         if (state == PresentationState.Dead)
             return;
 
         EnsureRuntimeReady();
         state = PresentationState.Reacting;
-        AnimationClip clip = GetNextHitAnimation();
+        AnimationClip clip = GetNextHitAnimation(region);
         if (!PlayAnimation(clip, false, CompleteAction, -1f, true, true))
             CompleteAction();
     }
@@ -156,6 +199,8 @@ public sealed class YBotHumanModel : HumanModel
         state = PresentationState.Idle;
         moving = false;
         nextHitAnimationIndex = 0;
+        nextHeadHitAnimationIndex = 0;
+        DisableHitColliders();
         PlayLocomotionAnimation();
     }
 
@@ -205,14 +250,42 @@ public sealed class YBotHumanModel : HumanModel
         return attackAnimations[index];
     }
 
-    private AnimationClip GetNextHitAnimation()
+    private AnimationClip GetNextHitAnimation(HitRegion region)
     {
-        if (hitAnimations == null || hitAnimations.Length == 0)
+        if (region == HitRegion.Head)
+            return GetNextHeadHitAnimation();
+
+        return GetNextBodyHitAnimation();
+    }
+
+    private AnimationClip GetNextBodyHitAnimation()
+    {
+        AnimationClip[] clips =
+            bodyHitAnimations != null && bodyHitAnimations.Length > 0
+                ? bodyHitAnimations
+                : hitAnimations;
+
+        if (clips == null || clips.Length == 0)
             return null;
 
-        int index = Mathf.Abs(nextHitAnimationIndex) % hitAnimations.Length;
+        int index = Mathf.Abs(nextHitAnimationIndex) % clips.Length;
         nextHitAnimationIndex++;
-        return hitAnimations[index];
+        return clips[index];
+    }
+
+    private AnimationClip GetNextHeadHitAnimation()
+    {
+        AnimationClip[] clips =
+            headHitAnimations != null && headHitAnimations.Length > 0
+                ? headHitAnimations
+                : hitAnimations;
+
+        if (clips == null || clips.Length == 0)
+            return null;
+
+        int index = Mathf.Abs(nextHeadHitAnimationIndex) % clips.Length;
+        nextHeadHitAnimationIndex++;
+        return clips[index];
     }
 
     private void CompleteAction()
@@ -220,8 +293,29 @@ public sealed class YBotHumanModel : HumanModel
         if (state == PresentationState.Dead)
             return;
 
+        DisableHitColliders();
         state = PresentationState.Idle;
         PlayLocomotionAnimation();
+    }
+
+    public void EnableHandHit()
+    {
+        SetHitCollidersActive(handHitColliders, true);
+    }
+
+    public void DisableHandHit()
+    {
+        SetHitCollidersActive(handHitColliders, false);
+    }
+
+    public void EnableFootHit()
+    {
+        SetHitCollidersActive(footHitColliders, true);
+    }
+
+    public void DisableFootHit()
+    {
+        SetHitCollidersActive(footHitColliders, false);
     }
 
     private void PlayLocomotionAnimation()
@@ -433,10 +527,68 @@ public sealed class YBotHumanModel : HumanModel
         if (animatedTransform == null)
             animatedTransform = transform;
 
+        EnsureColliderReferences(true);
         EnsureAnimationReferences();
 
         if (animator == null)
             animator = ResolveAnimator();
+    }
+
+    private void EnsureColliderReferences(bool createMissingComponents)
+    {
+        if (handHitColliders == null || handHitColliders.Length == 0)
+            handHitColliders = FindHitColliders("HandCollider", createMissingComponents);
+
+        if (footHitColliders == null || footHitColliders.Length == 0)
+            footHitColliders = FindHitColliders("FootCollider", createMissingComponents);
+
+        if (headHurtCollider == null)
+            headHurtCollider = FindHurtCollider("HeadCollider", HitRegion.Head, createMissingComponents);
+
+        if (bodyHurtCollider == null)
+            bodyHurtCollider = FindHurtCollider("BodyCollider", HitRegion.Body, createMissingComponents);
+    }
+
+    private HumanHitCollider[] FindHitColliders(string colliderName, bool createMissingComponent)
+    {
+        System.Collections.Generic.List<HumanHitCollider> hitColliders = new System.Collections.Generic.List<HumanHitCollider>();
+        Transform[] children = GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < children.Length; i++)
+        {
+            if (children[i].name != colliderName)
+                continue;
+
+            HumanHitCollider hitCollider = children[i].GetComponent<HumanHitCollider>();
+            if (hitCollider == null && createMissingComponent)
+                hitCollider = children[i].gameObject.AddComponent<HumanHitCollider>();
+
+            if (hitCollider != null)
+                hitColliders.Add(hitCollider);
+        }
+
+        return hitColliders.ToArray();
+    }
+
+    private HumanHurtCollider FindHurtCollider(string colliderName, HitRegion region, bool createMissingComponent)
+    {
+        HumanBehaviour owner = GetComponentInParent<HumanBehaviour>();
+        Transform[] children = GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < children.Length; i++)
+        {
+            if (children[i].name != colliderName)
+                continue;
+
+            HumanHurtCollider hurtCollider = children[i].GetComponent<HumanHurtCollider>();
+            if (hurtCollider == null && createMissingComponent)
+                hurtCollider = children[i].gameObject.AddComponent<HumanHurtCollider>();
+
+            if (hurtCollider != null)
+                hurtCollider.Configure(owner, region);
+
+            return hurtCollider;
+        }
+
+        return null;
     }
 
     private void EnsureAnimationReferences()
@@ -474,6 +626,9 @@ public sealed class YBotHumanModel : HumanModel
                 LoadClip("Assets/Projects/Game/Prefabs/Animations/Kidney Hit.fbx", "Kidney Hit")
             };
         }
+
+        if (bodyHitAnimations == null || bodyHitAnimations.Length == 0)
+            bodyHitAnimations = hitAnimations;
 #endif
     }
 
@@ -553,6 +708,8 @@ public sealed class YBotHumanModel : HumanModel
     {
         KillTween(ref animationTimer);
         KillTween(ref transitionTween);
+        KillTween(ref hitWindowTween);
+        DisableHitColliders();
     }
 
     private static void KillTween(ref Tween tween)
@@ -583,5 +740,63 @@ public sealed class YBotHumanModel : HumanModel
     private void OnDestroy()
     {
         StopAnimation();
+    }
+
+    private void StartHitWindow(int comboStep)
+    {
+        KillTween(ref hitWindowTween);
+        DisableHitColliders();
+
+        if (attackHitWindows == null || attackHitWindows.Length == 0)
+            return;
+
+        int index = Mathf.Abs(comboStep) % attackHitWindows.Length;
+        AttackHitWindow window = attackHitWindows[index];
+        float enableAt = Mathf.Max(0f, window.enableAt);
+        float disableAt = Mathf.Max(enableAt, window.disableAt);
+        HumanHitCollider[] hitColliders = window.limb == HumanAttackLimb.Foot
+            ? footHitColliders
+            : handHitColliders;
+
+        if (hitColliders == null || hitColliders.Length == 0)
+            return;
+
+        Sequence sequence = DOTween.Sequence().Pause();
+        sequence.SetTarget(this);
+        sequence.AppendInterval(enableAt);
+        sequence.AppendCallback(() => SetHitCollidersActive(hitColliders, true));
+        sequence.AppendInterval(disableAt - enableAt);
+        sequence.AppendCallback(() => SetHitCollidersActive(hitColliders, false));
+        sequence.OnComplete(() =>
+        {
+            if (hitWindowTween == sequence)
+                hitWindowTween = null;
+        });
+
+        hitWindowTween = sequence;
+        sequence.Play();
+    }
+
+    private void DisableHitColliders()
+    {
+        SetHitCollidersActive(handHitColliders, false);
+        SetHitCollidersActive(footHitColliders, false);
+    }
+
+    private void SetHitCollidersActive(HumanHitCollider[] hitColliders, bool active)
+    {
+        if (hitColliders == null)
+            return;
+
+        for (int i = 0; i < hitColliders.Length; i++)
+            SetHitColliderActive(hitColliders[i], active);
+    }
+
+    private void SetHitColliderActive(HumanHitCollider hitCollider, bool active)
+    {
+        if (hitCollider == null)
+            return;
+
+        hitCollider.SetActive(active, currentAttackId);
     }
 }

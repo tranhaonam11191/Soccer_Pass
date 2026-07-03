@@ -73,6 +73,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     [SerializeField, Range(-1f, 1f)] private float minimumAttackDot = 0f;
     [SerializeField, Min(0f)] private float automaticHitDelay = 0.15f;
     [SerializeField] private bool useAutomaticAttackHit = true;
+    [SerializeField] private bool useColliderHitDetection = true;
 
     [Header("Defence")]
     [SerializeField, Min(0)] private int defenceDamage = 1;
@@ -204,6 +205,15 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         HumanBehaviour source = null,
         bool canBeBlocked = true)
     {
+        return TakeDamage(amount, source, canBeBlocked, HitRegion.Body);
+    }
+
+    public virtual bool TakeDamage(
+        int amount,
+        HumanBehaviour source,
+        bool canBeBlocked,
+        HitRegion hitRegion)
+    {
         amount = Mathf.Max(0, amount);
         if (IsDead)
             return false;
@@ -240,7 +250,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         else if (!wasBlocked)
         {
             BeginHitReaction();
-            humanModel?.PlayHit();
+            humanModel?.PlayHit(hitRegion);
         }
 
         return true;
@@ -252,13 +262,35 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     /// </summary>
     public virtual bool ReceiveAttack(HumanBehaviour attacker)
     {
+        return ReceiveAttack(attacker, HitRegion.Body);
+    }
+
+    public virtual bool ReceiveAttack(HumanBehaviour attacker, HitRegion hitRegion)
+    {
         if (attacker == null || attacker == this || attacker.IsDead || IsDead)
             return false;
 
         return TakeDamage(
             attacker.CurrentAttackDamage,
             attacker,
-            attacker.CurrentAttackCanBeBlocked);
+            attacker.CurrentAttackCanBeBlocked,
+            hitRegion);
+    }
+
+    public bool ReceiveColliderHit(HumanBehaviour attacker, HitRegion hitRegion)
+    {
+        if (attacker == null || attacker == this || attacker.IsDead || IsDead)
+            return false;
+
+        if (attacker.CurrentState != HumanActionState.Attacking)
+            return false;
+
+        bool damaged = ReceiveAttack(attacker, hitRegion);
+        if (damaged)
+            PlayHitEffect(attacker);
+
+        attacker.NotifyColliderAttackResolved(this, damaged);
+        return damaged;
     }
 
     /// <summary>Restores health. Damage must go through ReceiveAttack or TakeDamage.</summary>
@@ -547,6 +579,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
         if (useAutomaticAttackHit &&
             UsesAutomaticAttackHit &&
+            !useColliderHitDetection &&
             CurrentState == HumanActionState.Attacking &&
             !attackHitResolved &&
             Time.time >= automaticHitAt)
@@ -564,6 +597,12 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
         if (timedOut)
             FinishCurrentAction(HumanActionState.Idle);
+    }
+
+    private void NotifyColliderAttackResolved(HumanBehaviour target, bool damaged)
+    {
+        attackHitResolved = true;
+        OnAttackResolved(target, damaged);
     }
 
     protected void Move(Vector3 motion)
