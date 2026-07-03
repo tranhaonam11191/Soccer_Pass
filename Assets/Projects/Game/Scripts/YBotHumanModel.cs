@@ -28,6 +28,7 @@ public sealed class YBotHumanModel : HumanModel
     [SerializeField] private AnimationClip deathAnimation;
     [SerializeField] private AvatarMask upperBodyActionMask;
     [SerializeField, Min(0.01f)] private float animationSpeed = 1f;
+    [SerializeField, Min(0.01f)] private float attackAnimationSpeedMultiplier = 1.25f;
     [SerializeField, Min(0.01f)] private float actionBlendDuration = 0.05f;
     [SerializeField, Min(0.01f)] private float locomotionBlendDuration = 0.08f;
 
@@ -81,8 +82,18 @@ public sealed class YBotHumanModel : HumanModel
         EnsureRuntimeReady();
         state = PresentationState.Attacking;
         AnimationClip clip = GetAttackAnimation(comboStep);
-        if (!PlayAnimation(clip, false, CompleteAction, -1f, true, ShouldUseUpperBodyMask(comboStep)))
+        if (!PlayAnimation(
+                clip,
+                false,
+                CompleteAction,
+                -1f,
+                true,
+                ShouldUseUpperBodyMask(comboStep),
+                false,
+                attackAnimationSpeedMultiplier))
+        {
             CompleteAction();
+        }
     }
 
     public override void PlayHit()
@@ -241,7 +252,8 @@ public sealed class YBotHumanModel : HumanModel
         float blendDuration = -1f,
         bool actionLayer = true,
         bool useUpperBodyMask = true,
-        bool holdFinalPose = false)
+        bool holdFinalPose = false,
+        float speedMultiplier = 1f)
     {
         EnsureRuntimeReady();
 
@@ -256,7 +268,7 @@ public sealed class YBotHumanModel : HumanModel
 
         currentLoopClip = loop ? clip : null;
         currentClip = clip;
-        float speed = GetSpeed();
+        float speed = GetSpeed(speedMultiplier);
         float transitionDuration = Mathf.Max(
             0.01f,
             blendDuration >= 0f ? blendDuration : actionBlendDuration);
@@ -525,10 +537,10 @@ public sealed class YBotHumanModel : HumanModel
     }
 #endif
 
-    private float GetSpeed()
+    private float GetSpeed(float speedMultiplier = 1f)
     {
         float weaponSpeed = weapon != null ? weapon.AttackAnimationSpeed : 1f;
-        return Mathf.Max(0.01f, animationSpeed * weaponSpeed);
+        return Mathf.Max(0.01f, animationSpeed * weaponSpeed * Mathf.Max(0.01f, speedMultiplier));
     }
 
     private void StopAnimation()
