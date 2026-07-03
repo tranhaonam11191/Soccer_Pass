@@ -104,7 +104,7 @@ public class EnemyBehaviour : HumanBehaviour
 
     private float nextDecisionAt;
     private float guardEndsAt;
-    private float combatDistance = EnemyManager.HumanCombatDistance;
+    private float combatDistance = EnemyManager.DefaultHumanCombatDistance;
     private Tween approachTween;
     private Tween chargeTween;
     private EnemyAttackType currentAttackType;

@@ -6,6 +6,7 @@ public sealed class HumanHitCollider : MonoBehaviour
 {
     [SerializeField] private HumanBehaviour owner;
     [SerializeField] private Collider hitCollider;
+    [SerializeField] private Rigidbody hitRigidbody;
 
     private readonly HashSet<HumanBehaviour> resolvedTargets = new HashSet<HumanBehaviour>();
     private int activeAttackId;
@@ -15,21 +16,21 @@ public sealed class HumanHitCollider : MonoBehaviour
 
     private void Reset()
     {
-        owner = GetComponentInParent<HumanBehaviour>();
+        owner = GetComponentInParent<HumanBehaviour>(true);
         hitCollider = GetComponent<Collider>();
-        ConfigureCollider();
+        hitRigidbody = GetComponent<Rigidbody>();
+        ConfigureCollider(false);
     }
 
     private void Awake()
     {
         if (owner == null)
-            owner = GetComponentInParent<HumanBehaviour>();
+            owner = GetComponentInParent<HumanBehaviour>(true);
 
         if (hitCollider == null)
             hitCollider = GetComponent<Collider>();
 
-        ConfigureCollider();
-        SetActive(false, 0);
+        ConfigureCollider(false);
     }
 
     private void OnDisable()
@@ -39,14 +40,31 @@ public sealed class HumanHitCollider : MonoBehaviour
 
     public void SetActive(bool active, int attackId)
     {
+        if (owner == null)
+            owner = GetComponentInParent<HumanBehaviour>(true);
+
+        if (hitCollider == null)
+            hitCollider = GetComponent<Collider>();
+
+        if (hitRigidbody == null)
+            hitRigidbody = GetComponent<Rigidbody>();
+
+        ConfigureCollider(true);
+
         IsActive = active;
         activeAttackId = attackId;
 
         if (active)
             resolvedTargets.Clear();
 
+        if (active && !gameObject.activeSelf)
+            gameObject.SetActive(true);
+
         if (hitCollider != null)
             hitCollider.enabled = active;
+
+        if (!active && gameObject.activeSelf)
+            gameObject.SetActive(false);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -61,25 +79,48 @@ public sealed class HumanHitCollider : MonoBehaviour
 
     private void TryHit(Collider other)
     {
-        if (!IsActive || owner == null || other == null)
+        if (!IsActive || other == null)
+            return;
+
+        if (owner == null)
+            owner = GetComponentInParent<HumanBehaviour>(true);
+
+        if (owner == null)
             return;
 
         HumanHurtCollider hurtCollider = other.GetComponentInParent<HumanHurtCollider>();
-        if (hurtCollider == null || hurtCollider.Owner == null || hurtCollider.Owner == owner)
+        if (hurtCollider == null)
             return;
 
-        if (resolvedTargets.Contains(hurtCollider.Owner))
+        HumanBehaviour hurtOwner = hurtCollider.Owner;
+        if (hurtOwner == null || hurtOwner == owner)
+            return;
+
+        if (resolvedTargets.Contains(hurtOwner))
             return;
 
         if (!hurtCollider.ReceiveHit(this))
             return;
 
-        resolvedTargets.Add(hurtCollider.Owner);
+        resolvedTargets.Add(hurtOwner);
     }
 
-    private void ConfigureCollider()
+    private void ConfigureCollider(bool createRigidbody)
     {
         if (hitCollider != null)
             hitCollider.isTrigger = true;
+
+        if (hitRigidbody == null)
+            hitRigidbody = GetComponent<Rigidbody>();
+
+        if (hitRigidbody == null && createRigidbody)
+            hitRigidbody = gameObject.AddComponent<Rigidbody>();
+
+        if (hitRigidbody == null)
+            return;
+
+        hitRigidbody.isKinematic = true;
+        hitRigidbody.useGravity = false;
+        hitRigidbody.detectCollisions = true;
     }
 }

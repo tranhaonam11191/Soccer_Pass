@@ -6,7 +6,15 @@ public sealed class HumanHurtCollider : MonoBehaviour
     [SerializeField] private HumanBehaviour owner;
     [SerializeField] private HitRegion region = HitRegion.Body;
 
-    public HumanBehaviour Owner => owner;
+    public HumanBehaviour Owner
+    {
+        get
+        {
+            EnsureOwner();
+            return owner;
+        }
+    }
+
     public HitRegion Region => region;
 
     public void Configure(HumanBehaviour newOwner, HitRegion newRegion)
@@ -18,20 +26,20 @@ public sealed class HumanHurtCollider : MonoBehaviour
 
     private void Reset()
     {
-        owner = GetComponentInParent<HumanBehaviour>();
+        EnsureOwner();
         ConfigureCollider();
     }
 
     private void Awake()
     {
-        if (owner == null)
-            owner = GetComponentInParent<HumanBehaviour>();
-
+        EnsureOwner();
         ConfigureCollider();
     }
 
     public bool ReceiveHit(HumanHitCollider hitCollider)
     {
+        EnsureOwner();
+
         if (hitCollider == null || owner == null)
             return false;
 
@@ -43,5 +51,11 @@ public sealed class HumanHurtCollider : MonoBehaviour
         Collider hurtCollider = GetComponent<Collider>();
         if (hurtCollider != null)
             hurtCollider.isTrigger = true;
+    }
+
+    private void EnsureOwner()
+    {
+        if (owner == null)
+            owner = GetComponentInParent<HumanBehaviour>(true);
     }
 }

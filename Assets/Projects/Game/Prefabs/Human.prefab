@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 5322137954009223107}
   - component: {fileID: 5285693138548574572}
   - component: {fileID: 2465800616336208662}
+  - component: {fileID: 1721252449683448688}
   m_Layer: 0
   m_Name: FootCollider
   m_TagString: Untagged
@@ -68,6 +69,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HumanHitCollider
   owner: {fileID: 0}
   hitCollider: {fileID: 5285693138548574572}
+  hitRigidbody: {fileID: 1721252449683448688}
+--- !u!54 &1721252449683448688
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6585915149503500}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 1
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
 --- !u!1 &4789529173524170033
 GameObject:
   m_ObjectHideFlags: 0
@@ -79,6 +108,7 @@ GameObject:
   - component: {fileID: 3812211061247628626}
   - component: {fileID: 6280773777166803941}
   - component: {fileID: 8246098758940414329}
+  - component: {fileID: 1513089311219873229}
   m_Layer: 0
   m_Name: HandCollider
   m_TagString: Untagged
@@ -136,6 +166,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HumanHitCollider
   owner: {fileID: 0}
   hitCollider: {fileID: 6280773777166803941}
+  hitRigidbody: {fileID: 1513089311219873229}
+--- !u!54 &1513089311219873229
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4789529173524170033}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 1
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
 --- !u!1 &7766298441785576651
 GameObject:
   m_ObjectHideFlags: 0
@@ -147,6 +205,7 @@ GameObject:
   - component: {fileID: 3529488155258392958}
   - component: {fileID: 1545290354482244912}
   - component: {fileID: 8152521173407461791}
+  - component: {fileID: 7559183566701046117}
   m_Layer: 0
   m_Name: FootCollider
   m_TagString: Untagged
@@ -204,6 +263,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HumanHitCollider
   owner: {fileID: 0}
   hitCollider: {fileID: 1545290354482244912}
+  hitRigidbody: {fileID: 7559183566701046117}
+--- !u!54 &7559183566701046117
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7766298441785576651}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 1
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
 --- !u!1 &7871368170361305387
 GameObject:
   m_ObjectHideFlags: 0
@@ -383,6 +470,7 @@ GameObject:
   - component: {fileID: 8191363634575966489}
   - component: {fileID: 2532200720287078657}
   - component: {fileID: 7323801472110276214}
+  - component: {fileID: 3724682937698165440}
   m_Layer: 0
   m_Name: HandCollider
   m_TagString: Untagged
@@ -440,6 +528,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HumanHitCollider
   owner: {fileID: 0}
   hitCollider: {fileID: 2532200720287078657}
+  hitRigidbody: {fileID: 3724682937698165440}
+--- !u!54 &3724682937698165440
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8916700653027717056}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 1
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
 --- !u!1001 &5812094487136204401
 PrefabInstance:
   m_ObjectHideFlags: 0

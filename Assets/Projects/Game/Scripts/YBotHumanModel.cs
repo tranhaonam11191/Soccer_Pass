@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -73,7 +74,7 @@ public sealed class YBotHumanModel : HumanModel
     private int nextHitAnimationIndex;
     private int nextHeadHitAnimationIndex;
     private int currentAttackId;
-    private Tween hitWindowTween;
+    private Coroutine hitWindowCoroutine;
 
     private void Awake()
     {
@@ -300,21 +301,25 @@ public sealed class YBotHumanModel : HumanModel
 
     public void EnableHandHit()
     {
+        EnsureColliderReferences(true);
         SetHitCollidersActive(handHitColliders, true);
     }
 
     public void DisableHandHit()
     {
+        EnsureColliderReferences(true);
         SetHitCollidersActive(handHitColliders, false);
     }
 
     public void EnableFootHit()
     {
+        EnsureColliderReferences(true);
         SetHitCollidersActive(footHitColliders, true);
     }
 
     public void DisableFootHit()
     {
+        EnsureColliderReferences(true);
         SetHitCollidersActive(footHitColliders, false);
     }
 
@@ -536,11 +541,13 @@ public sealed class YBotHumanModel : HumanModel
 
     private void EnsureColliderReferences(bool createMissingComponents)
     {
-        if (handHitColliders == null || handHitColliders.Length == 0)
-            handHitColliders = FindHitColliders("HandCollider", createMissingComponents);
+        HumanHitCollider[] foundHandHitColliders = FindHitColliders("HandCollider", createMissingComponents);
+        if (foundHandHitColliders.Length > 0)
+            handHitColliders = foundHandHitColliders;
 
-        if (footHitColliders == null || footHitColliders.Length == 0)
-            footHitColliders = FindHitColliders("FootCollider", createMissingComponents);
+        HumanHitCollider[] foundFootHitColliders = FindHitColliders("FootCollider", createMissingComponents);
+        if (foundFootHitColliders.Length > 0)
+            footHitColliders = foundFootHitColliders;
 
         if (headHurtCollider == null)
             headHurtCollider = FindHurtCollider("HeadCollider", HitRegion.Head, createMissingComponents);
@@ -708,7 +715,7 @@ public sealed class YBotHumanModel : HumanModel
     {
         KillTween(ref animationTimer);
         KillTween(ref transitionTween);
-        KillTween(ref hitWindowTween);
+        StopHitWindow();
         DisableHitColliders();
     }
 
@@ -744,7 +751,7 @@ public sealed class YBotHumanModel : HumanModel
 
     private void StartHitWindow(int comboStep)
     {
-        KillTween(ref hitWindowTween);
+        StopHitWindow();
         DisableHitColliders();
 
         if (attackHitWindows == null || attackHitWindows.Length == 0)
@@ -761,20 +768,31 @@ public sealed class YBotHumanModel : HumanModel
         if (hitColliders == null || hitColliders.Length == 0)
             return;
 
-        Sequence sequence = DOTween.Sequence().Pause();
-        sequence.SetTarget(this);
-        sequence.AppendInterval(enableAt);
-        sequence.AppendCallback(() => SetHitCollidersActive(hitColliders, true));
-        sequence.AppendInterval(disableAt - enableAt);
-        sequence.AppendCallback(() => SetHitCollidersActive(hitColliders, false));
-        sequence.OnComplete(() =>
-        {
-            if (hitWindowTween == sequence)
-                hitWindowTween = null;
-        });
+        hitWindowCoroutine = StartCoroutine(RunHitWindow(hitColliders, enableAt, disableAt));
+    }
 
-        hitWindowTween = sequence;
-        sequence.Play();
+    private IEnumerator RunHitWindow(HumanHitCollider[] hitColliders, float enableAt, float disableAt)
+    {
+        if (enableAt > 0f)
+            yield return new WaitForSeconds(enableAt);
+
+        SetHitCollidersActive(hitColliders, true);
+
+        float activeDuration = disableAt - enableAt;
+        if (activeDuration > 0f)
+            yield return new WaitForSeconds(activeDuration);
+
+        SetHitCollidersActive(hitColliders, false);
+        hitWindowCoroutine = null;
+    }
+
+    private void StopHitWindow()
+    {
+        if (hitWindowCoroutine == null)
+            return;
+
+        StopCoroutine(hitWindowCoroutine);
+        hitWindowCoroutine = null;
     }
 
     private void DisableHitColliders()
