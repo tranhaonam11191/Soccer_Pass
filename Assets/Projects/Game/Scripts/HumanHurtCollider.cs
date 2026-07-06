@@ -43,7 +43,7 @@ public sealed class HumanHurtCollider : MonoBehaviour
         if (hitCollider == null || owner == null)
             return false;
 
-        return owner.ReceiveColliderHit(hitCollider.Owner, region);
+        return owner.ReceiveColliderHit(hitCollider, region);
     }
 
     private void ConfigureCollider()

@@ -57,14 +57,8 @@ public sealed class HumanHitCollider : MonoBehaviour
         if (active)
             resolvedTargets.Clear();
 
-        if (active && !gameObject.activeSelf)
-            gameObject.SetActive(true);
-
         if (hitCollider != null)
             hitCollider.enabled = active;
-
-        if (!active && gameObject.activeSelf)
-            gameObject.SetActive(false);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -102,7 +96,32 @@ public sealed class HumanHitCollider : MonoBehaviour
         if (!hurtCollider.ReceiveHit(this))
             return;
 
+        PlayHitEffect(other);
         resolvedTargets.Add(hurtOwner);
+    }
+
+    private void PlayHitEffect(Collider hurtCollider)
+    {
+        Vector3 hurtCenter = hurtCollider.bounds.center;
+        Vector3 hitPoint = hitCollider != null
+            ? hitCollider.ClosestPoint(hurtCenter)
+            : transform.position;
+        Vector3 hurtPoint = hurtCollider.ClosestPoint(hitPoint);
+        Vector3 position = (hitPoint + hurtPoint) * 0.5f;
+
+        Vector3 direction = hurtPoint - hitPoint;
+        direction.y = 0f;
+        if (direction.sqrMagnitude <= 0.0001f && owner != null)
+        {
+            direction = hurtCollider.transform.position - owner.transform.position;
+            direction.y = 0f;
+        }
+
+        Quaternion rotation = direction.sqrMagnitude > 0.0001f
+            ? Quaternion.LookRotation(direction.normalized, Vector3.up)
+            : transform.rotation;
+
+        VfxManager.Instance.PlayHit(position, rotation);
     }
 
     private void ConfigureCollider(bool createRigidbody)

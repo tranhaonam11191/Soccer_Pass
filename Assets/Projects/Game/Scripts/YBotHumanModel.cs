@@ -58,7 +58,7 @@ public sealed class YBotHumanModel : HumanModel
     {
         new AttackHitWindow { limb = HumanAttackLimb.Hand, enableAt = 0.18f, disableAt = 0.32f },
         new AttackHitWindow { limb = HumanAttackLimb.Hand, enableAt = 0.18f, disableAt = 0.34f },
-        new AttackHitWindow { limb = HumanAttackLimb.Foot, enableAt = 0.30f, disableAt = 0.48f }
+        new AttackHitWindow { limb = HumanAttackLimb.Foot, enableAt = 0.05f, disableAt = 1.20f }
     };
 
     private PresentationState state;
@@ -549,6 +549,12 @@ public sealed class YBotHumanModel : HumanModel
         if (foundFootHitColliders.Length > 0)
             footHitColliders = foundFootHitColliders;
 
+        if (createMissingComponents)
+        {
+            EnsureHitColliderGameObjectsActive(handHitColliders);
+            EnsureHitColliderGameObjectsActive(footHitColliders);
+        }
+
         if (headHurtCollider == null)
             headHurtCollider = FindHurtCollider("HeadCollider", HitRegion.Head, createMissingComponents);
 
@@ -574,6 +580,18 @@ public sealed class YBotHumanModel : HumanModel
         }
 
         return hitColliders.ToArray();
+    }
+
+    private void EnsureHitColliderGameObjectsActive(HumanHitCollider[] hitColliders)
+    {
+        if (hitColliders == null)
+            return;
+
+        for (int i = 0; i < hitColliders.Length; i++)
+        {
+            if (hitColliders[i] != null && !hitColliders[i].gameObject.activeSelf)
+                hitColliders[i].gameObject.SetActive(true);
+        }
     }
 
     private HumanHurtCollider FindHurtCollider(string colliderName, HitRegion region, bool createMissingComponent)

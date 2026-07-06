@@ -8,8 +8,8 @@ public sealed class VfxManager : MonoBehaviour
 {
     private const string HitEffectResourcePath = "VFX/Hit_03";
     private const int HitEffectPrewarmCount = 4;
-    private const int HitEffectPoolSize = 16;
-    private const float HitEffectLifetime = 1.25f;
+    private const int HitEffectPoolSize = 32;
+    private const float HitEffectLifetime = 0.9f;
 
     private static VfxManager instance;
     private GameObject hitEffectPrefab;

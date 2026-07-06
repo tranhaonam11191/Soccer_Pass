@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using DG.Tweening;
 using UnityEngine;
 
 /// <summary>
@@ -164,7 +163,7 @@ internal sealed class PooledObject : MonoBehaviour
     private object owner;
     private System.Action<PooledObject> returnAction;
     private ParticleSystem[] particleSystems;
-    private Tween returnTween;
+    private float returnAt = -1f;
 
     public void Initialize(object newOwner, System.Action<PooledObject> newReturnAction)
     {
@@ -180,7 +179,7 @@ internal sealed class PooledObject : MonoBehaviour
 
     public void Activate(Vector3 position, Quaternion rotation)
     {
-        KillReturnTween();
+        KillReturnTimer();
         transform.SetParent(null, false);
         transform.SetPositionAndRotation(position, rotation);
         gameObject.SetActive(true);
@@ -194,10 +193,8 @@ internal sealed class PooledObject : MonoBehaviour
 
     public void ScheduleReturn(float delay)
     {
-        KillReturnTween();
-        Tween tween = DOVirtual.DelayedCall(Mathf.Max(0f, delay), ReturnNow, false)
-            .SetTarget(this);
-        returnTween = tween;
+        KillReturnTimer();
+        returnAt = Time.time + Mathf.Max(0f, delay);
     }
 
     public void ReturnNow()
@@ -207,7 +204,7 @@ internal sealed class PooledObject : MonoBehaviour
 
     public void Deactivate(Transform poolRoot)
     {
-        KillReturnTween();
+        KillReturnTimer();
 
         for (int i = 0; i < particleSystems.Length; i++)
             particleSystems[i].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -218,15 +215,20 @@ internal sealed class PooledObject : MonoBehaviour
 
     private void OnDestroy()
     {
-        KillReturnTween();
+        KillReturnTimer();
     }
 
-    private void KillReturnTween()
+    private void Update()
     {
-        Tween tween = returnTween;
-        returnTween = null;
+        if (returnAt < 0f || Time.time < returnAt)
+            return;
 
-        if (tween != null && tween.IsActive())
-            tween.Kill(false);
+        returnAt = -1f;
+        ReturnNow();
+    }
+
+    private void KillReturnTimer()
+    {
+        returnAt = -1f;
     }
 }
