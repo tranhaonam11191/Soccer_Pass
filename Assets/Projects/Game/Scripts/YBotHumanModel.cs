@@ -53,6 +53,8 @@ public sealed class YBotHumanModel : HumanModel
     [SerializeField, Min(0.01f)] private float animationSpeed = 1f;
     [SerializeField, Min(0.01f)] private float attackAnimationSpeedMultiplier = 1.25f;
     [SerializeField, Min(0.01f)] private float actionBlendDuration = 0.05f;
+    [SerializeField, Min(0.01f)] private float comboBlendDuration = 0.035f;
+    [SerializeField, Min(0f)] private float comboClipStartOffset = 0.04f;
     [SerializeField, Min(0.01f)] private float locomotionBlendDuration = 0.08f;
 
     [Header("Hit collider windows")]
@@ -119,18 +121,26 @@ public sealed class YBotHumanModel : HumanModel
             return;
 
         EnsureRuntimeReady();
+        bool isComboContinuation =
+            state == PresentationState.Attacking &&
+            currentClip != null &&
+            animationGraph.IsValid();
+
         state = PresentationState.Attacking;
         currentAttackId++;
         AnimationClip clip = GetAttackAnimation(comboStep);
+        float blendDuration = isComboContinuation ? comboBlendDuration : actionBlendDuration;
+        float startTime = isComboContinuation ? comboClipStartOffset : 0f;
         if (!PlayAnimation(
                 clip,
                 false,
                 CompleteAction,
-                -1f,
+                blendDuration,
                 true,
                 ShouldUseUpperBodyMask(comboStep),
                 false,
-                attackAnimationSpeedMultiplier))
+                attackAnimationSpeedMultiplier,
+                startTime))
         {
             CompleteAction();
             return;
@@ -416,7 +426,8 @@ public sealed class YBotHumanModel : HumanModel
         bool actionLayer = true,
         bool useUpperBodyMask = true,
         bool holdFinalPose = false,
-        float speedMultiplier = 1f)
+        float speedMultiplier = 1f,
+        float startTime = 0f)
     {
         EnsureRuntimeReady();
 
@@ -443,6 +454,7 @@ public sealed class YBotHumanModel : HumanModel
         playable.SetApplyFootIK(false);
         playable.SetApplyPlayableIK(false);
         playable.SetSpeed(speed);
+        playable.SetTime(GetClampedClipTime(clip, startTime));
         currentPlayable = playable;
 
         bool canBlend = previousClip != null && previousClip != clip && transitionDuration > 0.01f;
@@ -512,7 +524,8 @@ public sealed class YBotHumanModel : HumanModel
 
         if (!loop)
         {
-            float duration = clip.length / speed;
+            float remainingClipTime = Mathf.Max(0.01f, clip.length - (float)GetClampedClipTime(clip, startTime));
+            float duration = remainingClipTime / speed;
             Tween timer = null;
             timer = DOVirtual.DelayedCall(Mathf.Max(0.01f, duration), () =>
             {
@@ -589,6 +602,14 @@ public sealed class YBotHumanModel : HumanModel
             return 0d;
 
         return time % clip.length;
+    }
+
+    private static double GetClampedClipTime(AnimationClip clip, float time)
+    {
+        if (clip == null || clip.length <= 0f)
+            return 0d;
+
+        return Mathf.Clamp(time, 0f, Mathf.Max(0f, clip.length - 0.01f));
     }
 
     private void EnsureRuntimeReady()
