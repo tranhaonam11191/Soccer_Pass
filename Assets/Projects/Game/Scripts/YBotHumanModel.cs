@@ -29,13 +29,15 @@ public sealed class YBotHumanModel : HumanModel
     private enum HumanAttackLimb
     {
         Hand,
-        Foot
+        Foot,
+        Weapon
     }
 
     [SerializeField] private Transform animatedTransform;
     [SerializeField] private Animator animator;
     [SerializeField] private HumanHitCollider[] handHitColliders;
     [SerializeField] private HumanHitCollider[] footHitColliders;
+    [SerializeField] private HumanHitCollider[] weaponHitColliders;
     [SerializeField] private HumanHurtCollider headHurtCollider;
     [SerializeField] private HumanHurtCollider bodyHurtCollider;
 
@@ -101,6 +103,8 @@ public sealed class YBotHumanModel : HumanModel
     {
         StopAnimation();
         this.weapon = weapon;
+        RefreshWeaponHitColliders(true);
+        DisableHitColliders();
         PlayLocomotionAnimation();
     }
 
@@ -148,7 +152,7 @@ public sealed class YBotHumanModel : HumanModel
         EnsureRuntimeReady();
         state = PresentationState.Reacting;
         AnimationClip clip = GetNextHitAnimation(region);
-        if (!PlayAnimation(clip, false, CompleteAction, -1f, true, true))
+        if (!PlayAnimation(clip, false, CompleteAction, -1f, true, false))
             CompleteAction();
     }
 
@@ -262,14 +266,20 @@ public sealed class YBotHumanModel : HumanModel
     private AnimationClip GetNextBodyHitAnimation()
     {
         AnimationClip[] clips =
-            bodyHitAnimations != null && bodyHitAnimations.Length > 0
+            HasUsableClips(bodyHitAnimations)
                 ? bodyHitAnimations
                 : hitAnimations;
 
-        if (clips == null || clips.Length == 0)
+        if (!HasUsableClips(clips))
             return null;
 
         int index = Mathf.Abs(nextHitAnimationIndex) % clips.Length;
+        while (clips[index] == null)
+        {
+            nextHitAnimationIndex++;
+            index = Mathf.Abs(nextHitAnimationIndex) % clips.Length;
+        }
+
         nextHitAnimationIndex++;
         return clips[index];
     }
@@ -277,16 +287,36 @@ public sealed class YBotHumanModel : HumanModel
     private AnimationClip GetNextHeadHitAnimation()
     {
         AnimationClip[] clips =
-            headHitAnimations != null && headHitAnimations.Length > 0
+            HasUsableClips(headHitAnimations)
                 ? headHitAnimations
                 : hitAnimations;
 
-        if (clips == null || clips.Length == 0)
+        if (!HasUsableClips(clips))
             return null;
 
         int index = Mathf.Abs(nextHeadHitAnimationIndex) % clips.Length;
+        while (clips[index] == null)
+        {
+            nextHeadHitAnimationIndex++;
+            index = Mathf.Abs(nextHeadHitAnimationIndex) % clips.Length;
+        }
+
         nextHeadHitAnimationIndex++;
         return clips[index];
+    }
+
+    private static bool HasUsableClips(AnimationClip[] clips)
+    {
+        if (clips == null)
+            return false;
+
+        for (int i = 0; i < clips.Length; i++)
+        {
+            if (clips[i] != null)
+                return true;
+        }
+
+        return false;
     }
 
     private void CompleteAction()
@@ -302,6 +332,14 @@ public sealed class YBotHumanModel : HumanModel
     public void EnableHandHit()
     {
         EnsureColliderReferences(true);
+        if (HasActiveWeaponHitColliders())
+        {
+            SetHitCollidersActive(handHitColliders, false);
+            SetHitCollidersActive(footHitColliders, false);
+            SetHitCollidersActive(weaponHitColliders, true);
+            return;
+        }
+
         SetHitCollidersActive(handHitColliders, true);
     }
 
@@ -309,11 +347,21 @@ public sealed class YBotHumanModel : HumanModel
     {
         EnsureColliderReferences(true);
         SetHitCollidersActive(handHitColliders, false);
+        if (HasActiveWeaponHitColliders())
+            SetHitCollidersActive(weaponHitColliders, false);
     }
 
     public void EnableFootHit()
     {
         EnsureColliderReferences(true);
+        if (HasActiveWeaponHitColliders())
+        {
+            SetHitCollidersActive(handHitColliders, false);
+            SetHitCollidersActive(footHitColliders, false);
+            SetHitCollidersActive(weaponHitColliders, true);
+            return;
+        }
+
         SetHitCollidersActive(footHitColliders, true);
     }
 
@@ -321,6 +369,22 @@ public sealed class YBotHumanModel : HumanModel
     {
         EnsureColliderReferences(true);
         SetHitCollidersActive(footHitColliders, false);
+        if (HasActiveWeaponHitColliders())
+            SetHitCollidersActive(weaponHitColliders, false);
+    }
+
+    public void EnableWeaponHit()
+    {
+        EnsureColliderReferences(true);
+        SetHitCollidersActive(handHitColliders, false);
+        SetHitCollidersActive(footHitColliders, false);
+        SetHitCollidersActive(weaponHitColliders, true);
+    }
+
+    public void DisableWeaponHit()
+    {
+        EnsureColliderReferences(true);
+        SetHitCollidersActive(weaponHitColliders, false);
     }
 
     private void PlayLocomotionAnimation()
@@ -555,6 +619,8 @@ public sealed class YBotHumanModel : HumanModel
             EnsureHitColliderGameObjectsActive(footHitColliders);
         }
 
+        RefreshWeaponHitColliders(createMissingComponents);
+
         if (headHurtCollider == null)
             headHurtCollider = FindHurtCollider("HeadCollider", HitRegion.Head, createMissingComponents);
 
@@ -594,6 +660,22 @@ public sealed class YBotHumanModel : HumanModel
         }
     }
 
+    private void RefreshWeaponHitColliders(bool createMissingComponents)
+    {
+        ResolveWeaponReference();
+
+        if (weapon == null)
+        {
+            weaponHitColliders = null;
+            return;
+        }
+
+        weaponHitColliders = weapon.GetHitColliders(createMissingComponents);
+
+        if (createMissingComponents)
+            EnsureHitColliderGameObjectsActive(weaponHitColliders);
+    }
+
     private HumanHurtCollider FindHurtCollider(string colliderName, HitRegion region, bool createMissingComponent)
     {
         HumanBehaviour owner = GetComponentInParent<HumanBehaviour>();
@@ -620,13 +702,13 @@ public sealed class YBotHumanModel : HumanModel
     {
 #if UNITY_EDITOR
         if (idleAnimation == null)
-            idleAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Idle.fbx", "Idle");
+            idleAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Idle.fbx", "Idle");
 
         if (walkingAnimation == null)
-            walkingAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Walking.fbx", "Walking");
+            walkingAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Walking.fbx", "Walking");
 
         if (deathAnimation == null)
-            deathAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Death.anim", "Death");
+            deathAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Death.anim", "Death");
 
         if (upperBodyActionMask == null)
             upperBodyActionMask = LoadOrCreateUpperBodyMask();
@@ -636,9 +718,9 @@ public sealed class YBotHumanModel : HumanModel
         {
             attackAnimations = new[]
             {
-                LoadClip("Assets/Projects/Game/Prefabs/Animations/Punching.fbx", "Punching"),
-                LoadClip("Assets/Projects/Game/Prefabs/Animations/Punching_2.fbx", "Punching_2"),
-                LoadClip("Assets/Projects/Game/Prefabs/Animations/Kicking.fbx", "Kicking")
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Punching.fbx", "Punching"),
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Punching_2.fbx", "Punching_2"),
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Kicking.fbx", "Kicking")
             };
         }
 
@@ -647,12 +729,12 @@ public sealed class YBotHumanModel : HumanModel
         {
             hitAnimations = new[]
             {
-                LoadClip("Assets/Projects/Game/Prefabs/Animations/Hit To Body.fbx", "Hit To Body"),
-                LoadClip("Assets/Projects/Game/Prefabs/Animations/Kidney Hit.fbx", "Kidney Hit")
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Hit To Body.fbx", "Hit To Body"),
+                LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Kidney Hit.fbx", "Kidney Hit")
             };
         }
 
-        if (bodyHitAnimations == null || bodyHitAnimations.Length == 0)
+        if (!HasUsableClips(bodyHitAnimations))
             bodyHitAnimations = hitAnimations;
 #endif
     }
@@ -661,7 +743,7 @@ public sealed class YBotHumanModel : HumanModel
     {
 #if UNITY_EDITOR
         UnityEngine.Object[] assets =
-            AssetDatabase.LoadAllAssetsAtPath("Assets/Projects/Game/Prefabs/Animations/Idle.fbx");
+            AssetDatabase.LoadAllAssetsAtPath("Assets/Projects/Game/Prefabs/Animations/Default/Idle.fbx");
         for (int i = 0; i < assets.Length; i++)
         {
             if (assets[i] is Avatar avatar)
@@ -692,7 +774,7 @@ public sealed class YBotHumanModel : HumanModel
 
     private static AvatarMask LoadOrCreateUpperBodyMask()
     {
-        const string maskPath = "Assets/Projects/Game/Prefabs/Animations/YBotUpperBodyAction.mask";
+        const string maskPath = "Assets/Projects/Game/Prefabs/Animations/Default/YBotUpperBodyAction.mask";
         AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
         if (mask != null)
             return mask;
@@ -779,9 +861,7 @@ public sealed class YBotHumanModel : HumanModel
         AttackHitWindow window = attackHitWindows[index];
         float enableAt = Mathf.Max(0f, window.enableAt);
         float disableAt = Mathf.Max(enableAt, window.disableAt);
-        HumanHitCollider[] hitColliders = window.limb == HumanAttackLimb.Foot
-            ? footHitColliders
-            : handHitColliders;
+        HumanHitCollider[] hitColliders = GetAttackHitColliders(window.limb);
 
         if (hitColliders == null || hitColliders.Length == 0)
             return;
@@ -804,6 +884,47 @@ public sealed class YBotHumanModel : HumanModel
         hitWindowCoroutine = null;
     }
 
+    private HumanHitCollider[] GetAttackHitColliders(HumanAttackLimb limb)
+    {
+        if (HasActiveWeaponHitColliders())
+            return weaponHitColliders;
+
+        if (limb == HumanAttackLimb.Weapon)
+            return weaponHitColliders;
+
+        return limb == HumanAttackLimb.Foot
+            ? footHitColliders
+            : handHitColliders;
+    }
+
+    private bool HasActiveWeaponHitColliders()
+    {
+        ResolveWeaponReference();
+
+        if (weapon == null)
+            return false;
+
+        RefreshWeaponHitColliders(true);
+        return weaponHitColliders != null && weaponHitColliders.Length > 0;
+    }
+
+    private void ResolveWeaponReference()
+    {
+        if (weapon != null)
+            return;
+
+        HumanBehaviour owner = GetComponentInParent<HumanBehaviour>(true);
+        if (owner != null && owner.EquippedWeapon != null)
+        {
+            weapon = owner.EquippedWeapon;
+            return;
+        }
+
+        weapon = GetComponentInParent<Weapon>(true);
+        if (weapon == null)
+            weapon = GetComponentInChildren<Weapon>(true);
+    }
+
     private void StopHitWindow()
     {
         if (hitWindowCoroutine == null)
@@ -817,6 +938,7 @@ public sealed class YBotHumanModel : HumanModel
     {
         SetHitCollidersActive(handHitColliders, false);
         SetHitCollidersActive(footHitColliders, false);
+        SetHitCollidersActive(weaponHitColliders, false);
     }
 
     private void SetHitCollidersActive(HumanHitCollider[] hitColliders, bool active)

@@ -10,9 +10,12 @@ public sealed class HumanHitCollider : MonoBehaviour
 
     private readonly HashSet<HumanBehaviour> resolvedTargets = new HashSet<HumanBehaviour>();
     private int activeAttackId;
+    private bool scriptActive;
+    private bool animationDrivenActive;
+    private bool colliderWasEnabled;
 
     public HumanBehaviour Owner => owner;
-    public bool IsActive { get; private set; }
+    public bool IsActive => scriptActive || animationDrivenActive;
 
     private void Reset()
     {
@@ -31,11 +34,19 @@ public sealed class HumanHitCollider : MonoBehaviour
             hitCollider = GetComponent<Collider>();
 
         ConfigureCollider(false);
+
+        if (!IsActive && hitCollider != null)
+            hitCollider.enabled = false;
     }
 
     private void OnDisable()
     {
         SetActive(false, activeAttackId);
+    }
+
+    private void Update()
+    {
+        RefreshAnimationDrivenActive();
     }
 
     public void SetActive(bool active, int attackId)
@@ -51,7 +62,8 @@ public sealed class HumanHitCollider : MonoBehaviour
 
         ConfigureCollider(true);
 
-        IsActive = active;
+        scriptActive = active;
+        animationDrivenActive = false;
         activeAttackId = attackId;
 
         if (active)
@@ -59,6 +71,24 @@ public sealed class HumanHitCollider : MonoBehaviour
 
         if (hitCollider != null)
             hitCollider.enabled = active;
+    }
+
+    public void ConfigureOwner(HumanBehaviour newOwner)
+    {
+        ConfigureOwner(newOwner, false);
+    }
+
+    public void ConfigureOwner(HumanBehaviour newOwner, bool createRigidbody)
+    {
+        owner = newOwner;
+
+        if (hitCollider == null)
+            hitCollider = GetComponent<Collider>();
+
+        ConfigureCollider(createRigidbody);
+
+        if (!IsActive && hitCollider != null)
+            hitCollider.enabled = false;
     }
 
     private void OnTriggerEnter(Collider other)
@@ -73,6 +103,8 @@ public sealed class HumanHitCollider : MonoBehaviour
 
     private void TryHit(Collider other)
     {
+        RefreshAnimationDrivenActive();
+
         if (!IsActive || other == null)
             return;
 
@@ -96,6 +128,7 @@ public sealed class HumanHitCollider : MonoBehaviour
         if (!hurtCollider.ReceiveHit(this))
             return;
 
+        Debug.Log("hitCollider: " + transform.name + "hurtCollider: " + hurtCollider.name);
         PlayHitEffect(other);
         resolvedTargets.Add(hurtOwner);
     }
@@ -141,5 +174,40 @@ public sealed class HumanHitCollider : MonoBehaviour
         hitRigidbody.isKinematic = true;
         hitRigidbody.useGravity = false;
         hitRigidbody.detectCollisions = true;
+    }
+
+    private void RefreshAnimationDrivenActive()
+    {
+        if (scriptActive)
+        {
+            animationDrivenActive = false;
+            colliderWasEnabled = hitCollider != null && hitCollider.enabled;
+            return;
+        }
+
+        if (owner == null)
+            owner = GetComponentInParent<HumanBehaviour>(true);
+
+        if (hitCollider == null)
+            hitCollider = GetComponent<Collider>();
+
+        bool colliderEnabled = hitCollider != null && hitCollider.enabled;
+        bool isWeaponCollider = GetComponentInParent<Weapon>() != null;
+        bool shouldBeActive =
+            colliderEnabled &&
+            owner != null &&
+            owner.CurrentState == HumanActionState.Attacking &&
+            (!owner.HasWeapon || isWeaponCollider);
+
+        if (shouldBeActive && (!animationDrivenActive || !colliderWasEnabled))
+            resolvedTargets.Clear();
+
+        animationDrivenActive = shouldBeActive;
+        colliderWasEnabled = colliderEnabled;
+
+        if (!animationDrivenActive)
+            return;
+
+        ConfigureCollider(true);
     }
 }

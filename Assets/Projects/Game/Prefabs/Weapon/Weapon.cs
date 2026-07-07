@@ -18,6 +18,10 @@ public abstract class Weapon : MonoBehaviour
     [SerializeField, Min(0.01f)] private float attackAnimationSpeed = 1f;
     [SerializeField, Min(0f)] private float attackAnimationStrength = 1.25f;
 
+    [Header("Hit colliders")]
+    [Tooltip("Weapon colliders that deal damage while the attack hit window is active.")]
+    [SerializeField] private HumanHitCollider[] hitColliders;
+
     public int AttackDamageBonus => Mathf.Max(0, attackDamageBonus);
     public int IncomingDamageReduction => Mathf.Max(0, incomingDamageReduction);
     public int GuardedDamageReduction => Mathf.Max(0, guardedDamageReduction);
@@ -25,6 +29,43 @@ public abstract class Weapon : MonoBehaviour
     public float AttackAnimationStrength => Mathf.Max(0f, attackAnimationStrength);
     public AnimationClip GuardAnimation => guardAnimation;
     public AnimationClip BlockAnimation => blockAnimation;
+
+    private void Awake()
+    {
+        EnsureHitColliders(true);
+        SetHitCollidersActive(false, 0);
+    }
+
+    private void OnEnable()
+    {
+        EnsureHitColliders(true);
+    }
+
+    private void OnValidate()
+    {
+        EnsureHitColliders(false);
+    }
+
+    public HumanHitCollider[] GetHitColliders(bool createMissingComponents)
+    {
+        EnsureHitColliders(createMissingComponents);
+        return hitColliders;
+    }
+
+    public void SetHitCollidersActive(bool active, int attackId)
+    {
+        HumanHitCollider[] activeHitColliders = GetHitColliders(active);
+        if (activeHitColliders == null)
+            return;
+
+        for (int i = 0; i < activeHitColliders.Length; i++)
+        {
+            if (activeHitColliders[i] == null)
+                continue;
+
+            activeHitColliders[i].SetActive(active, attackId);
+        }
+    }
 
     public virtual AnimationClip GetAttackAnimation(int presentationIndex)
     {
@@ -55,4 +96,37 @@ public abstract class Weapon : MonoBehaviour
         return Mathf.Max(0, damage - reduction);
     }
 
+    private void EnsureHitColliders(bool createMissingComponents)
+    {
+        Collider[] childColliders = GetComponentsInChildren<Collider>(true);
+        if (childColliders == null || childColliders.Length == 0)
+            return;
+
+        System.Collections.Generic.List<HumanHitCollider> foundHitColliders =
+            new System.Collections.Generic.List<HumanHitCollider>();
+
+        HumanBehaviour owner = GetComponentInParent<HumanBehaviour>(true);
+        for (int i = 0; i < childColliders.Length; i++)
+        {
+            Collider childCollider = childColliders[i];
+            if (childCollider == null)
+                continue;
+
+            if (childCollider.GetComponent<HumanHurtCollider>() != null)
+                continue;
+
+            HumanHitCollider hitCollider = childCollider.GetComponent<HumanHitCollider>();
+            if (hitCollider == null && createMissingComponents)
+                hitCollider = childCollider.gameObject.AddComponent<HumanHitCollider>();
+
+            if (hitCollider == null)
+                continue;
+
+            hitCollider.ConfigureOwner(owner, true);
+            foundHitColliders.Add(hitCollider);
+        }
+
+        if (foundHitColliders.Count > 0)
+            hitColliders = foundHitColliders.ToArray();
+    }
 }
