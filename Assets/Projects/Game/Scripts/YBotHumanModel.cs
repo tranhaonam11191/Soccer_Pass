@@ -54,7 +54,6 @@ public sealed class YBotHumanModel : HumanModel
     [SerializeField, Min(0.01f)] private float attackAnimationSpeedMultiplier = 1.25f;
     [SerializeField, Min(0.01f)] private float actionBlendDuration = 0.05f;
     [SerializeField, Min(0.01f)] private float comboBlendDuration = 0.035f;
-    [SerializeField, Min(0f)] private float comboClipStartOffset = 0.04f;
     [SerializeField, Min(0.01f)] private float locomotionBlendDuration = 0.08f;
 
     [Header("Hit collider windows")]
@@ -72,6 +71,7 @@ public sealed class YBotHumanModel : HumanModel
     private AnimationMixerPlayable currentMixer;
     private Tween animationTimer;
     private Tween transitionTween;
+    private Tween queuedAttackTween;
     private AnimationClip currentClip;
     private AnimationClip currentLoopClip;
     private bool moving;
@@ -129,18 +129,21 @@ public sealed class YBotHumanModel : HumanModel
         state = PresentationState.Attacking;
         currentAttackId++;
         AnimationClip clip = GetAttackAnimation(comboStep);
-        float blendDuration = isComboContinuation ? comboBlendDuration : actionBlendDuration;
-        float startTime = isComboContinuation ? comboClipStartOffset : 0f;
+        if (isComboContinuation)
+        {
+            QueueComboAttack(clip, comboStep);
+            return;
+        }
+
         if (!PlayAnimation(
                 clip,
                 false,
                 CompleteAction,
-                blendDuration,
+                actionBlendDuration,
                 true,
                 ShouldUseUpperBodyMask(comboStep),
                 false,
-                attackAnimationSpeedMultiplier,
-                startTime))
+                attackAnimationSpeedMultiplier))
         {
             CompleteAction();
             return;
@@ -426,8 +429,7 @@ public sealed class YBotHumanModel : HumanModel
         bool actionLayer = true,
         bool useUpperBodyMask = true,
         bool holdFinalPose = false,
-        float speedMultiplier = 1f,
-        float startTime = 0f)
+        float speedMultiplier = 1f)
     {
         EnsureRuntimeReady();
 
@@ -454,7 +456,6 @@ public sealed class YBotHumanModel : HumanModel
         playable.SetApplyFootIK(false);
         playable.SetApplyPlayableIK(false);
         playable.SetSpeed(speed);
-        playable.SetTime(GetClampedClipTime(clip, startTime));
         currentPlayable = playable;
 
         bool canBlend = previousClip != null && previousClip != clip && transitionDuration > 0.01f;
@@ -524,8 +525,7 @@ public sealed class YBotHumanModel : HumanModel
 
         if (!loop)
         {
-            float remainingClipTime = Mathf.Max(0.01f, clip.length - (float)GetClampedClipTime(clip, startTime));
-            float duration = remainingClipTime / speed;
+            float duration = clip.length / speed;
             Tween timer = null;
             timer = DOVirtual.DelayedCall(Mathf.Max(0.01f, duration), () =>
             {
@@ -557,6 +557,67 @@ public sealed class YBotHumanModel : HumanModel
         }
 
         return true;
+    }
+
+    private void QueueComboAttack(AnimationClip clip, int comboStep)
+    {
+        if (clip == null)
+        {
+            CompleteAction();
+            return;
+        }
+
+        KillTween(ref queuedAttackTween);
+        KillTween(ref animationTimer);
+        StopHitWindow();
+        DisableHitColliders();
+
+        float remainingDuration = GetRemainingCurrentClipDuration();
+        float transitionDelay = Mathf.Max(0f, remainingDuration - comboBlendDuration);
+        Tween tween = null;
+        tween = DOVirtual.DelayedCall(transitionDelay, () =>
+        {
+            if (queuedAttackTween != tween)
+                return;
+
+            queuedAttackTween = null;
+            if (state == PresentationState.Dead)
+                return;
+
+            state = PresentationState.Attacking;
+            if (!PlayAnimation(
+                    clip,
+                    false,
+                    CompleteAction,
+                    comboBlendDuration,
+                    true,
+                    ShouldUseUpperBodyMask(comboStep),
+                    false,
+                    attackAnimationSpeedMultiplier))
+            {
+                CompleteAction();
+                return;
+            }
+
+            StartHitWindow(comboStep);
+        })
+        .SetTarget(this);
+
+        queuedAttackTween = tween;
+    }
+
+    private float GetRemainingCurrentClipDuration()
+    {
+        if (currentClip == null || !currentPlayable.IsValid())
+            return 0f;
+
+        double wrappedTime = WrapClipTime(currentClip, currentPlayable.GetTime());
+        double remainingClipTime = Math.Max(0d, currentClip.length - wrappedTime);
+        double speed = Math.Abs(currentPlayable.GetSpeed());
+        if (speed <= 0.0001d)
+            speed = GetSpeed(attackAnimationSpeedMultiplier);
+
+        return (float)(remainingClipTime / speed);
     }
 
     private Playable CreateLayeredActionRoot(Playable actionRoot, bool useUpperBodyMask)
@@ -602,14 +663,6 @@ public sealed class YBotHumanModel : HumanModel
             return 0d;
 
         return time % clip.length;
-    }
-
-    private static double GetClampedClipTime(AnimationClip clip, float time)
-    {
-        if (clip == null || clip.length <= 0f)
-            return 0d;
-
-        return Mathf.Clamp(time, 0f, Mathf.Max(0f, clip.length - 0.01f));
     }
 
     private void EnsureRuntimeReady()
@@ -834,6 +887,7 @@ public sealed class YBotHumanModel : HumanModel
 
     private void StopTimers()
     {
+        KillTween(ref queuedAttackTween);
         KillTween(ref animationTimer);
         KillTween(ref transitionTween);
         StopHitWindow();
