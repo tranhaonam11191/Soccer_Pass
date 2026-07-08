@@ -928,6 +928,9 @@ public sealed class YBotHumanModel : HumanModel
         StopHitWindow();
         DisableHitColliders();
 
+        if (TryStartWeaponHitWindow(comboStep))
+            return;
+
         if (attackHitWindows == null || attackHitWindows.Length == 0)
             return;
 
@@ -944,6 +947,21 @@ public sealed class YBotHumanModel : HumanModel
             disableAt = Mathf.Max(disableAt, enableAt + weaponHitWindowMinimumDuration);
 
         hitWindowCoroutine = StartCoroutine(RunHitWindow(hitColliders, enableAt, disableAt));
+    }
+
+    private bool TryStartWeaponHitWindow(int comboStep)
+    {
+        if (!HasActiveWeaponHitColliders() ||
+            weaponHitColliders == null ||
+            weaponHitColliders.Length == 0 ||
+            weapon == null ||
+            !weapon.TryGetAttackHitWindow(comboStep, out float enableAt, out float disableAt))
+        {
+            return false;
+        }
+
+        hitWindowCoroutine = StartCoroutine(RunHitWindow(weaponHitColliders, enableAt, disableAt));
+        return true;
     }
 
     private IEnumerator RunHitWindow(HumanHitCollider[] hitColliders, float enableAt, float disableAt)

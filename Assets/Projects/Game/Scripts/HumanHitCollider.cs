@@ -4,6 +4,8 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class HumanHitCollider : MonoBehaviour
 {
+    private const QueryTriggerInteraction HitQueryTriggerInteraction = QueryTriggerInteraction.Collide;
+
     [SerializeField] private HumanBehaviour owner;
     [SerializeField] private Collider hitCollider;
     [SerializeField] private Rigidbody hitRigidbody;
@@ -47,6 +49,7 @@ public sealed class HumanHitCollider : MonoBehaviour
     private void Update()
     {
         RefreshAnimationDrivenActive();
+        TryHitCurrentOverlaps();
     }
 
     public void SetActive(bool active, int attackId)
@@ -71,6 +74,9 @@ public sealed class HumanHitCollider : MonoBehaviour
 
         if (hitCollider != null)
             hitCollider.enabled = active;
+
+        if (active)
+            TryHitCurrentOverlaps();
     }
 
     public void ConfigureOwner(HumanBehaviour newOwner)
@@ -209,5 +215,33 @@ public sealed class HumanHitCollider : MonoBehaviour
             return;
 
         ConfigureCollider(true);
+    }
+
+    private void TryHitCurrentOverlaps()
+    {
+        if (!IsActive || hitCollider == null || !hitCollider.enabled)
+            return;
+
+        Physics.SyncTransforms();
+
+        Bounds bounds = hitCollider.bounds;
+        if (bounds.extents.sqrMagnitude <= 0.0001f)
+            return;
+
+        Collider[] overlaps = Physics.OverlapBox(
+            bounds.center,
+            bounds.extents,
+            Quaternion.identity,
+            Physics.DefaultRaycastLayers,
+            HitQueryTriggerInteraction);
+
+        for (int i = 0; i < overlaps.Length; i++)
+        {
+            Collider overlap = overlaps[i];
+            if (overlap == null || overlap == hitCollider)
+                continue;
+
+            TryHit(overlap);
+        }
     }
 }

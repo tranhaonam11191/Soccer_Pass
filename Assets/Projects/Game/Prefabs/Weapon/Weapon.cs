@@ -2,6 +2,13 @@ using UnityEngine;
 
 public abstract class Weapon : MonoBehaviour
 {
+    [System.Serializable]
+    private struct AttackHitWindow
+    {
+        [Min(0f)] public float enableAt;
+        [Min(0f)] public float disableAt;
+    }
+
     [Header("Combat modifiers")]
     [SerializeField, Min(0)] private int attackDamageBonus = 1;
     [SerializeField, Min(0)] private int incomingDamageReduction;
@@ -21,6 +28,13 @@ public abstract class Weapon : MonoBehaviour
     [Header("Hit colliders")]
     [Tooltip("Weapon colliders that deal damage while the attack hit window is active.")]
     [SerializeField] private HumanHitCollider[] hitColliders;
+    [Tooltip("Weapon-specific hit windows. If set, these override YBotHumanModel attackHitWindows while this weapon is equipped.")]
+    [SerializeField] private AttackHitWindow[] attackHitWindows =
+    {
+        new AttackHitWindow { enableAt = 0.12f, disableAt = 0.42f },
+        new AttackHitWindow { enableAt = 0.12f, disableAt = 0.42f },
+        new AttackHitWindow { enableAt = 0.08f, disableAt = 0.50f }
+    };
 
     public int AttackDamageBonus => Mathf.Max(0, attackDamageBonus);
     public int IncomingDamageReduction => Mathf.Max(0, incomingDamageReduction);
@@ -50,6 +64,21 @@ public abstract class Weapon : MonoBehaviour
     {
         EnsureHitColliders(createMissingComponents);
         return hitColliders;
+    }
+
+    public bool TryGetAttackHitWindow(int presentationIndex, out float enableAt, out float disableAt)
+    {
+        enableAt = 0f;
+        disableAt = 0f;
+
+        if (attackHitWindows == null || attackHitWindows.Length == 0)
+            return false;
+
+        int index = Mathf.Abs(presentationIndex) % attackHitWindows.Length;
+        AttackHitWindow window = attackHitWindows[index];
+        enableAt = Mathf.Max(0f, window.enableAt);
+        disableAt = Mathf.Max(enableAt, window.disableAt);
+        return disableAt > enableAt;
     }
 
     public void SetHitCollidersActive(bool active, int attackId)
