@@ -55,6 +55,7 @@ public sealed class YBotHumanModel : HumanModel
     [SerializeField, Min(0.01f)] private float actionBlendDuration = 0.05f;
     [SerializeField, Min(0.01f)] private float comboBlendDuration = 0.035f;
     [SerializeField, Min(0.01f)] private float locomotionBlendDuration = 0.08f;
+    [SerializeField, Min(0f)] private float weaponHitWindowMinimumDuration = 0.25f;
 
     [Header("Hit collider windows")]
     [SerializeField] private AttackHitWindow[] attackHitWindows =
@@ -569,8 +570,6 @@ public sealed class YBotHumanModel : HumanModel
 
         KillTween(ref queuedAttackTween);
         KillTween(ref animationTimer);
-        StopHitWindow();
-        DisableHitColliders();
 
         float remainingDuration = GetRemainingCurrentClipDuration();
         float transitionDelay = Mathf.Max(0f, remainingDuration - comboBlendDuration);
@@ -940,6 +939,9 @@ public sealed class YBotHumanModel : HumanModel
 
         if (hitColliders == null || hitColliders.Length == 0)
             return;
+
+        if (hitColliders == weaponHitColliders && weaponHitWindowMinimumDuration > 0f)
+            disableAt = Mathf.Max(disableAt, enableAt + weaponHitWindowMinimumDuration);
 
         hitWindowCoroutine = StartCoroutine(RunHitWindow(hitColliders, enableAt, disableAt));
     }

@@ -27,16 +27,15 @@ public sealed class EnemyDifficultySettings
 /// </summary>
 public sealed class EnemyManager : MonoBehaviour
 {
-    public const float DefaultHumanCombatDistance = 0.65f;
+    public const float DefaultHumanCombatDistance = Const.HumanCombatDistance;
 
     [SerializeField, Min(1)] private int maxConcurrentAttackers = 1;
-    [SerializeField, Min(0f)] private float humanCombatDistance = DefaultHumanCombatDistance;
     [SerializeField, Min(0f)] private float targetSwitchAdvantage = 0.1f;
     [SerializeField] private EnemyDifficultySettings difficulty = new EnemyDifficultySettings();
     [SerializeField] private PlayerController player;
 
     public int MaxConcurrentAttackers => Mathf.Max(1, maxConcurrentAttackers);
-    public float HumanCombatDistance => Mathf.Max(0f, humanCombatDistance);
+    public float HumanCombatDistance => Const.HumanCombatDistance;
     public int ActiveAttackerCount => activeAttackers.Count;
     public EnemyDifficultySettings Difficulty => difficulty;
     public EnemyBehaviour ActiveEnemy => activeEnemy;
