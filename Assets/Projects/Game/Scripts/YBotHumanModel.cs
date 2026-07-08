@@ -144,7 +144,7 @@ public sealed class YBotHumanModel : HumanModel
                 true,
                 ShouldUseUpperBodyMask(comboStep),
                 false,
-                attackAnimationSpeedMultiplier))
+                GetAttackSpeedMultiplier(comboStep)))
         {
             CompleteAction();
             return;
@@ -592,7 +592,7 @@ public sealed class YBotHumanModel : HumanModel
                     true,
                     ShouldUseUpperBodyMask(comboStep),
                     false,
-                    attackAnimationSpeedMultiplier))
+                    GetAttackSpeedMultiplier(comboStep)))
             {
                 CompleteAction();
                 return;
@@ -876,6 +876,15 @@ public sealed class YBotHumanModel : HumanModel
     {
         float weaponSpeed = weapon != null ? weapon.AttackAnimationSpeed : 1f;
         return Mathf.Max(0.01f, animationSpeed * weaponSpeed * Mathf.Max(0.01f, speedMultiplier));
+    }
+
+    private float GetAttackSpeedMultiplier(int comboStep)
+    {
+        float comboSpeed = weapon != null
+            ? weapon.GetAttackAnimationSpeedMultiplier(comboStep)
+            : 1f;
+
+        return attackAnimationSpeedMultiplier * comboSpeed;
     }
 
     private void StopAnimation()

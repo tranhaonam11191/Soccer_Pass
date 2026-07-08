@@ -3,8 +3,10 @@ using UnityEngine;
 public abstract class Weapon : MonoBehaviour
 {
     [System.Serializable]
-    private struct AttackHitWindow
+    private struct AttackAnimationSetting
     {
+        public AnimationClip clip;
+        [Min(0.01f)] public float speed;
         [Min(0f)] public float enableAt;
         [Min(0f)] public float disableAt;
     }
@@ -15,25 +17,24 @@ public abstract class Weapon : MonoBehaviour
     [SerializeField, Min(0)] private int guardedDamageReduction = 1;
 
     [Header("Animation profile")]
-    [Tooltip("Normal attack/combo clips. The combo index wraps around this list.")]
-    [SerializeField] private AnimationClip[] attackAnimations;
     [SerializeField] private AnimationClip specialAttackAnimation;
     [SerializeField] private AnimationClip chargeAttackAnimation;
     [Tooltip("Enable Loop Time on this clip to loop while the character is guarding.")]
     [SerializeField] private AnimationClip guardAnimation;
     [SerializeField] private AnimationClip blockAnimation;
+    [Tooltip("Global attack speed multiplier, applied before per-combo attack animation settings.")]
     [SerializeField, Min(0.01f)] private float attackAnimationSpeed = 1f;
     [SerializeField, Min(0f)] private float attackAnimationStrength = 1.25f;
 
     [Header("Hit colliders")]
     [Tooltip("Weapon colliders that deal damage while the attack hit window is active.")]
     [SerializeField] private HumanHitCollider[] hitColliders;
-    [Tooltip("Weapon-specific hit windows. If set, these override YBotHumanModel attackHitWindows while this weapon is equipped.")]
-    [SerializeField] private AttackHitWindow[] attackHitWindows =
+    [Tooltip("Per-combo attack clip, speed, and hit window. The combo index wraps around this list.")]
+    [SerializeField] private AttackAnimationSetting[] attackAnimationSettings =
     {
-        new AttackHitWindow { enableAt = 0.12f, disableAt = 0.42f },
-        new AttackHitWindow { enableAt = 0.12f, disableAt = 0.42f },
-        new AttackHitWindow { enableAt = 0.08f, disableAt = 0.50f }
+        new AttackAnimationSetting { clip = null, speed = 1f, enableAt = 0.12f, disableAt = 0.42f },
+        new AttackAnimationSetting { clip = null, speed = 1f, enableAt = 0.12f, disableAt = 0.42f },
+        new AttackAnimationSetting { clip = null, speed = 1f, enableAt = 0.08f, disableAt = 0.50f }
     };
 
     public int AttackDamageBonus => Mathf.Max(0, attackDamageBonus);
@@ -71,13 +72,11 @@ public abstract class Weapon : MonoBehaviour
         enableAt = 0f;
         disableAt = 0f;
 
-        if (attackHitWindows == null || attackHitWindows.Length == 0)
+        if (!TryGetAttackAnimationSetting(presentationIndex, out AttackAnimationSetting setting))
             return false;
 
-        int index = Mathf.Abs(presentationIndex) % attackHitWindows.Length;
-        AttackHitWindow window = attackHitWindows[index];
-        enableAt = Mathf.Max(0f, window.enableAt);
-        disableAt = Mathf.Max(enableAt, window.disableAt);
+        enableAt = Mathf.Max(0f, setting.enableAt);
+        disableAt = Mathf.Max(enableAt, setting.disableAt);
         return disableAt > enableAt;
     }
 
@@ -104,11 +103,32 @@ public abstract class Weapon : MonoBehaviour
         if (presentationIndex == 4 && chargeAttackAnimation != null)
             return chargeAttackAnimation;
 
-        if (attackAnimations == null || attackAnimations.Length == 0)
+        if (!TryGetAttackAnimationSetting(presentationIndex, out AttackAnimationSetting setting))
             return null;
 
-        int index = Mathf.Abs(presentationIndex) % attackAnimations.Length;
-        return attackAnimations[index];
+        return setting.clip;
+    }
+
+    public float GetAttackAnimationSpeedMultiplier(int presentationIndex)
+    {
+        if (!TryGetAttackAnimationSetting(presentationIndex, out AttackAnimationSetting setting))
+            return 1f;
+
+        return Mathf.Max(0.01f, setting.speed);
+    }
+
+    private bool TryGetAttackAnimationSetting(
+        int presentationIndex,
+        out AttackAnimationSetting setting)
+    {
+        setting = default;
+
+        if (attackAnimationSettings == null || attackAnimationSettings.Length == 0)
+            return false;
+
+        int index = Mathf.Abs(presentationIndex) % attackAnimationSettings.Length;
+        setting = attackAnimationSettings[index];
+        return true;
     }
 
     public virtual int ModifyAttackDamage(int baseDamage)

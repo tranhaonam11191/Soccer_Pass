@@ -347,8 +347,16 @@ PrefabInstance:
       value: Weapon 1
       objectReference: {fileID: 0}
     - target: {fileID: 7462840167265059083, guid: b0cf4d8f6ccb85547aa288eaf2fdda39, type: 3}
-      propertyPath: attackHitWindows.Array.data[1].disableAt
-      value: 1
+      propertyPath: attackAnimationSettings.Array.data[0].speed
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 7462840167265059083, guid: b0cf4d8f6ccb85547aa288eaf2fdda39, type: 3}
+      propertyPath: attackAnimationSettings.Array.data[1].speed
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 7462840167265059083, guid: b0cf4d8f6ccb85547aa288eaf2fdda39, type: 3}
+      propertyPath: attackAnimationSettings.Array.data[2].speed
+      value: 1.5
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

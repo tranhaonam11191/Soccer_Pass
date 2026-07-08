@@ -48,13 +48,26 @@ MonoBehaviour:
   attackDamageBonus: 1
   incomingDamageReduction: 0
   guardedDamageReduction: 1
-  attackAnimations: []
   specialAttackAnimation: {fileID: 0}
   chargeAttackAnimation: {fileID: 0}
   guardAnimation: {fileID: 0}
   blockAnimation: {fileID: 0}
   attackAnimationSpeed: 1
   attackAnimationStrength: 1.25
+  hitColliders: []
+  attackAnimationSettings:
+  - clip: {fileID: 0}
+    speed: 1
+    enableAt: 0.12
+    disableAt: 0.42
+  - clip: {fileID: 0}
+    speed: 1
+    enableAt: 0.12
+    disableAt: 0.42
+  - clip: {fileID: 0}
+    speed: 1
+    enableAt: 0.08
+    disableAt: 0.5
 --- !u!1 &6845283774645761424
 GameObject:
   m_ObjectHideFlags: 0
