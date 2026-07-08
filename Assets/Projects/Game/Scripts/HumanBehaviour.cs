@@ -102,34 +102,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     protected virtual float CombatTurnSpeed => float.PositiveInfinity;
     protected virtual int AttackPresentationIndex => 0;
-    protected virtual float CurrentAttackDuration
-    {
-        get
-        {
-            float duration = Mathf.Max(0.01f, attackDuration);
-
-            if (equippedWeapon == null)
-                return duration;
-
-            int presentationIndex = AttackPresentationIndex;
-            AnimationClip attackClip = equippedWeapon.GetAttackAnimation(presentationIndex);
-            if (attackClip != null)
-            {
-                float speed = Mathf.Max(0.01f, equippedWeapon.AttackAnimationSpeed);
-                duration = Mathf.Max(duration, attackClip.length / speed);
-            }
-
-            if (equippedWeapon.TryGetAttackHitWindow(
-                    presentationIndex,
-                    out _,
-                    out float hitWindowEnd))
-            {
-                duration = Mathf.Max(duration, hitWindowEnd + 0.05f);
-            }
-
-            return duration;
-        }
-    }
+    protected virtual float CurrentAttackDuration => Mathf.Max(0.01f, attackDuration);
     protected virtual float CurrentAttackCooldown => Mathf.Max(0f, attackCooldown);
     protected virtual float CurrentAutomaticHitDelay => Mathf.Max(0f, automaticHitDelay);
     protected virtual bool CanFaceCombatTarget => true;
@@ -610,7 +583,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
                         Time.time >= actionEndsAt;
 
         if (timedOut)
-            FinishCurrentAction(HumanActionState.Idle);
+            FinishCurrentAction(HumanActionState.Idle, CurrentState != HumanActionState.Attacking);
     }
 
     private void NotifyColliderAttackResolved(HumanBehaviour target, bool damaged)
@@ -761,10 +734,12 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         ActionStarted?.Invoke(state);
     }
 
-    private void FinishCurrentAction(HumanActionState nextState)
+    private void FinishCurrentAction(HumanActionState nextState, bool resolveAttackHit = true)
     {
         HumanActionState completed = CurrentState;
-        attackHitResolved = true;
+        if (resolveAttackHit)
+            attackHitResolved = true;
+
         CurrentState = nextState;
         ActionFinished?.Invoke(completed);
         OnActionCompleted(completed);
