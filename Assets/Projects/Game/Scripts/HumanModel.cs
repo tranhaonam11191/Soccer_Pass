@@ -17,6 +17,7 @@ public abstract class HumanModel : MonoBehaviour
     public virtual void PlayStandUp() { }
     public abstract void PlayDeath();
     public abstract void ResetPresentation();
+    public virtual bool IsPlayingHitReaction => false;
 
     public virtual void SetGuard(bool active) { }
     public virtual void SetMoving(bool active) { }

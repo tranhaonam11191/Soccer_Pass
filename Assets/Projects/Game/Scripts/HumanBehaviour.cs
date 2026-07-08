@@ -594,6 +594,9 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     protected void Move(Vector3 motion)
     {
+        if (IsHitReactionMovementLocked)
+            return;
+
         if (characterController != null && characterController.enabled)
             characterController.Move(motion);
         else
@@ -631,11 +634,20 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         if (CurrentState == HumanActionState.Disabled)
             return;
 
+        KillLateralTween();
+        KillForcedMovementTween();
+        movingPresentationActive = false;
+        humanModel?.SetMoving(false);
+
         if (CurrentState != HumanActionState.Idle)
             Interrupt(HumanActionState.Idle);
 
         BeginTimedAction(HumanActionState.Stunned, hitReactionDuration);
     }
+
+    private bool IsHitReactionMovementLocked =>
+        CurrentState == HumanActionState.Stunned ||
+        (humanModel != null && humanModel.IsPlayingHitReaction);
 
     private void BeginLateralAction(HumanActionState state, LateralDirection direction, float distance, float duration)
     {

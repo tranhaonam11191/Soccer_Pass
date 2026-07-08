@@ -223,6 +223,8 @@ public sealed class YBotHumanModel : HumanModel
         PlayLocomotionAnimation();
     }
 
+    public override bool IsPlayingHitReaction => state == PresentationState.Reacting;
+
     private Animator ResolveAnimator()
     {
         Animator fallback = animator != null ? animator : GetComponent<Animator>();

@@ -293,6 +293,8 @@ public sealed class CapsuleHumanModel : HumanModel
         PlayLocomotionAnimation();
     }
 
+    public override bool IsPlayingHitReaction => state == PresentationState.Reacting;
+
     private void EnsureInitialized()
     {
         if (initialized)
