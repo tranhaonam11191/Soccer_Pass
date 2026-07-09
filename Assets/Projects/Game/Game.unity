@@ -526,6 +526,8 @@ MonoBehaviour:
   lockOnFollowTargetLocalOffset: {x: 0, y: 1, z: 0}
   enemyFocusOffset: {x: 0, y: 1, z: 0}
   lockOnAimDamping: 0.15
+  lockOnTargetSmoothTime: 0.25
+  lockOnRotationSmoothTime: 0.18
   lockOnCameraName: Follow with Lock On Enemy
   localPositionOffset: {x: 0, y: 0, z: 0}
   rotationOffset: {x: 0, y: 0, z: 0, w: 1}

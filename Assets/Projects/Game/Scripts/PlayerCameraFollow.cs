@@ -15,6 +15,8 @@ public sealed class PlayerCameraFollow : MonoBehaviour
     [SerializeField] private Vector3 lockOnFollowTargetLocalOffset = new Vector3(0f, 1f, 0f);
     [SerializeField] private Vector3 enemyFocusOffset = new Vector3(0f, 1f, 0f);
     [SerializeField, Min(0f)] private float lockOnAimDamping = 0.15f;
+    [SerializeField, Min(0f)] private float lockOnTargetSmoothTime = 0.25f;
+    [SerializeField, Min(0f)] private float lockOnRotationSmoothTime = 0.18f;
     [SerializeField] private string lockOnCameraName = "Follow with Lock On Enemy";
     [SerializeField] private Vector3 localPositionOffset;
     [SerializeField] private Quaternion rotationOffset = Quaternion.identity;
@@ -25,6 +27,7 @@ public sealed class PlayerCameraFollow : MonoBehaviour
     public Quaternion RotationOffset => rotationOffset;
 
     private Vector3 followVelocity;
+    private Vector3 directFollowTransitionVelocity;
     private Vector3 smoothedPlayerPosition;
     private Quaternion smoothedPlayerRotation;
     private Camera unityCamera;
@@ -33,11 +36,15 @@ public sealed class PlayerCameraFollow : MonoBehaviour
     private CinemachineFollow lockOnFollow;
     private CinemachineRotationComposer lockOnAim;
     private Transform lockOnFollowTarget;
+    private Transform lockOnLookTarget;
+    private Vector3 lockOnLookTargetVelocity;
     private EnemyBehaviour currentLockOnEnemy;
     private bool offsetInitialized;
     private bool followStateInitialized;
     private bool lockOnRigInitialized;
     private bool cinemachineLockOnActive;
+    private bool lockOnLookTargetInitialized;
+    private bool directFollowTransitionActive;
 
     private void Awake()
     {
@@ -89,7 +96,9 @@ public sealed class PlayerCameraFollow : MonoBehaviour
         Vector3 scaledOffset = Vector3.Scale(localPositionOffset, player.transform.lossyScale);
         Quaternion cameraRotation = smoothedPlayerRotation * rotationOffset;
         Vector3 baseCameraPosition = smoothedPlayerPosition + smoothedPlayerRotation * scaledOffset;
-        transform.SetPositionAndRotation(baseCameraPosition, cameraRotation);
+        transform.SetPositionAndRotation(
+            GetDirectFollowPosition(baseCameraPosition),
+            GetDirectFollowRotation(cameraRotation));
     }
 
     public void SetPlayer(PlayerController newPlayer, bool recaptureOffset = false)
@@ -97,6 +106,8 @@ public sealed class PlayerCameraFollow : MonoBehaviour
         ResetCinemachineRig();
         player = newPlayer;
         followVelocity = Vector3.zero;
+        directFollowTransitionVelocity = Vector3.zero;
+        directFollowTransitionActive = false;
         followStateInitialized = false;
 
         if (recaptureOffset)
@@ -155,16 +166,11 @@ public sealed class PlayerCameraFollow : MonoBehaviour
         if (!lockOnRigInitialized)
             return false;
 
-        UpdateLockOnFollowTarget(currentEnemy);
+        UpdateLockOnLookTarget(currentEnemy);
+        UpdateLockOnFollowTarget();
         lockOnCamera.Follow = lockOnFollowTarget;
-        lockOnCamera.LookAt = currentEnemy.transform;
-        lockOnAim.TargetOffset = enemyFocusOffset;
-
-        if (!cinemachineLockOnActive || currentLockOnEnemy != currentEnemy)
-        {
-            lockOnFollow.FollowOffset = lockOnFollowTarget.InverseTransformPoint(transform.position);
-            lockOnCamera.ForceCameraPosition(transform.position, transform.rotation);
-        }
+        lockOnCamera.LookAt = lockOnLookTarget;
+        lockOnAim.TargetOffset = Vector3.zero;
 
         currentLockOnEnemy = currentEnemy;
         SetCinemachineLockOnActive(true);
@@ -192,6 +198,10 @@ public sealed class PlayerCameraFollow : MonoBehaviour
         lockOnFollowTarget.localPosition = lockOnFollowTargetLocalOffset;
         lockOnFollowTarget.localRotation = Quaternion.identity;
 
+        GameObject lookTargetObject = new GameObject("LockOnLookTarget");
+        lockOnLookTarget = lookTargetObject.transform;
+        lockOnLookTarget.position = lockOnFollowTarget.position + transform.forward;
+
         GameObject cameraObject = new GameObject(lockOnCameraName);
         lockOnCamera = cameraObject.AddComponent<CinemachineCamera>();
         lockOnCamera.Lens.FieldOfView = unityCamera.fieldOfView;
@@ -215,21 +225,69 @@ public sealed class PlayerCameraFollow : MonoBehaviour
         lockOnRigInitialized = true;
     }
 
-    private void UpdateLockOnFollowTarget(EnemyBehaviour currentEnemy)
+    private void UpdateLockOnLookTarget(EnemyBehaviour currentEnemy)
+    {
+        Vector3 targetPosition = currentEnemy.transform.position + enemyFocusOffset;
+
+        if (!lockOnLookTargetInitialized)
+        {
+            lockOnLookTarget.position = GetCameraForwardLookPosition();
+            lockOnLookTargetVelocity = Vector3.zero;
+            lockOnLookTargetInitialized = true;
+        }
+
+        if (lockOnTargetSmoothTime <= 0f)
+        {
+            lockOnLookTarget.position = targetPosition;
+            lockOnLookTargetVelocity = Vector3.zero;
+            return;
+        }
+
+        lockOnLookTarget.position = Vector3.SmoothDamp(
+            lockOnLookTarget.position,
+            targetPosition,
+            ref lockOnLookTargetVelocity,
+            lockOnTargetSmoothTime);
+    }
+
+    private Vector3 GetCameraForwardLookPosition()
+    {
+        Vector3 forward = transform.forward;
+        if (forward.sqrMagnitude <= 0.0001f)
+            forward = player != null ? player.transform.forward : Vector3.forward;
+
+        return transform.position + forward.normalized * Mathf.Max(1f, localPositionOffset.magnitude);
+    }
+
+    private void UpdateLockOnFollowTarget()
     {
         lockOnFollowTarget.localPosition = lockOnFollowTargetLocalOffset;
 
-        Vector3 targetPosition = currentEnemy.transform.position + enemyFocusOffset;
-        Vector3 direction = targetPosition - lockOnFollowTarget.position;
+        Vector3 direction = lockOnLookTarget.position - lockOnFollowTarget.position;
         direction.y = 0f;
 
         if (direction.sqrMagnitude <= 0.0001f)
         {
-            lockOnFollowTarget.rotation = player.transform.rotation;
+            SetLockOnFollowTargetRotation(player.transform.rotation);
             return;
         }
 
-        lockOnFollowTarget.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
+        SetLockOnFollowTargetRotation(Quaternion.LookRotation(direction.normalized, Vector3.up));
+    }
+
+    private void SetLockOnFollowTargetRotation(Quaternion targetRotation)
+    {
+        if (!cinemachineLockOnActive || lockOnRotationSmoothTime <= 0f)
+        {
+            lockOnFollowTarget.rotation = targetRotation;
+            return;
+        }
+
+        float rotationBlend = 1f - Mathf.Exp(-Time.deltaTime / lockOnRotationSmoothTime);
+        lockOnFollowTarget.rotation = Quaternion.Slerp(
+            lockOnFollowTarget.rotation,
+            targetRotation,
+            rotationBlend);
     }
 
     private void SetCinemachineLockOnActive(bool active)
@@ -242,11 +300,63 @@ public sealed class PlayerCameraFollow : MonoBehaviour
 
         if (cinemachineLockOnActive && !active)
         {
-            followStateInitialized = false;
+            if (player != null)
+            {
+                smoothedPlayerPosition = player.transform.position;
+                smoothedPlayerRotation = player.transform.rotation;
+                followVelocity = Vector3.zero;
+                followStateInitialized = true;
+            }
+
+            directFollowTransitionActive = true;
+            directFollowTransitionVelocity = Vector3.zero;
             currentLockOnEnemy = null;
+            lockOnLookTargetInitialized = false;
+            lockOnLookTargetVelocity = Vector3.zero;
         }
 
         cinemachineLockOnActive = active;
+    }
+
+    private Vector3 GetDirectFollowPosition(Vector3 targetPosition)
+    {
+        if (!directFollowTransitionActive)
+            return targetPosition;
+
+        if (smoothTime <= 0f)
+        {
+            directFollowTransitionActive = false;
+            directFollowTransitionVelocity = Vector3.zero;
+            return targetPosition;
+        }
+
+        Vector3 cameraPosition = Vector3.SmoothDamp(
+            transform.position,
+            targetPosition,
+            ref directFollowTransitionVelocity,
+            smoothTime);
+
+        if ((cameraPosition - targetPosition).sqrMagnitude <= 0.0001f)
+        {
+            directFollowTransitionActive = false;
+            directFollowTransitionVelocity = Vector3.zero;
+        }
+
+        return cameraPosition;
+    }
+
+    private Quaternion GetDirectFollowRotation(Quaternion targetRotation)
+    {
+        if (!directFollowTransitionActive || rotationSmoothTime <= 0f)
+            return targetRotation;
+
+        float rotationBlend = 1f - Mathf.Exp(-Time.deltaTime / rotationSmoothTime);
+        Quaternion cameraRotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationBlend);
+
+        if (Quaternion.Angle(cameraRotation, targetRotation) <= 0.1f)
+            return targetRotation;
+
+        return cameraRotation;
     }
 
     private void ResetCinemachineRig()
@@ -259,12 +369,20 @@ public sealed class PlayerCameraFollow : MonoBehaviour
         if (lockOnFollowTarget != null)
             Destroy(lockOnFollowTarget.gameObject);
 
+        if (lockOnLookTarget != null)
+            Destroy(lockOnLookTarget.gameObject);
+
         lockOnCamera = null;
         lockOnFollow = null;
         lockOnAim = null;
         lockOnFollowTarget = null;
+        lockOnLookTarget = null;
+        lockOnLookTargetVelocity = Vector3.zero;
+        directFollowTransitionVelocity = Vector3.zero;
         currentLockOnEnemy = null;
         lockOnRigInitialized = false;
+        lockOnLookTargetInitialized = false;
+        directFollowTransitionActive = false;
     }
 
     private EnemyBehaviour ResolveCurrentEnemy()
@@ -279,7 +397,9 @@ public sealed class PlayerCameraFollow : MonoBehaviour
     private void OnDisable()
     {
         followVelocity = Vector3.zero;
-        followStateInitialized = false;
         SetCinemachineLockOnActive(false);
+        directFollowTransitionVelocity = Vector3.zero;
+        directFollowTransitionActive = false;
+        followStateInitialized = false;
     }
 }
