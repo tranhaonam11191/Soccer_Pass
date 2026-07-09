@@ -67,6 +67,8 @@ public class EnemyBehaviour : HumanBehaviour
     [Header("Decision loop")]
     [SerializeField] private bool behaviourEnabled = true;
     [SerializeField] private Vector2 decisionInterval = new Vector2(0.55f, 1.1f);
+    [SerializeField] private bool testBlockWhenNearTarget = true;
+    [SerializeField] private Vector2 testBlockDurationRange = new Vector2(1f, 2f);
 
     [Header("Action weights")]
     [SerializeField, Min(0f)] private float attackWeight = 0.5f;
@@ -355,6 +357,9 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected virtual void ChooseNextAction()
     {
+        if (testBlockWhenNearTarget && TryGuardFor(RandomInRange(testBlockDurationRange)))
+            return;
+
         if (attackWeight <= 0f)
             return;
 

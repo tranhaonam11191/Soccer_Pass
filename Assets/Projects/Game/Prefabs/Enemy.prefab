@@ -8,6 +8,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 2465800616336208662, guid: e22bc03f2c00e1b46a9d40e89356fb5f, type: 3}
+      propertyPath: owner
+      value:
+      objectReference: {fileID: 5345972164197098499}
     - target: {fileID: 4301034121022883905, guid: e22bc03f2c00e1b46a9d40e89356fb5f, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -48,6 +52,18 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7323801472110276214, guid: e22bc03f2c00e1b46a9d40e89356fb5f, type: 3}
+      propertyPath: owner
+      value:
+      objectReference: {fileID: 5345972164197098499}
+    - target: {fileID: 8152521173407461791, guid: e22bc03f2c00e1b46a9d40e89356fb5f, type: 3}
+      propertyPath: owner
+      value:
+      objectReference: {fileID: 5345972164197098499}
+    - target: {fileID: 8246098758940414329, guid: e22bc03f2c00e1b46a9d40e89356fb5f, type: 3}
+      propertyPath: owner
+      value:
+      objectReference: {fileID: 5345972164197098499}
     - target: {fileID: 8282297662185475142, guid: e22bc03f2c00e1b46a9d40e89356fb5f, type: 3}
       propertyPath: m_Name
       value: Enemy
@@ -79,8 +95,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBehaviour
   humanModel: {fileID: 0}
   characterController: {fileID: 0}
+  combatTarget: {fileID: 0}
+  equippedWeapon: {fileID: 0}
   attackDuration: 0.35
   attackCooldown: 0.15
+  hitReactionDuration: 0.2
   sideStepDuration: 0.2
   dodgeDuration: 0.28
   maxHealth: 10
@@ -90,16 +109,22 @@ MonoBehaviour:
   minimumAttackDot: 0
   automaticHitDelay: 0.15
   useAutomaticAttackHit: 1
+  useColliderHitDetection: 1
+  defenceDamage: 1
   sideStepDistance: 0.8
   dodgeDistance: 2.2
-  target: {fileID: 0}
   manager: {fileID: 0}
   autoAcquirePlayer: 1
   engagementRange: 4
   turnSpeed: 540
   facingLockAfterHit: 0.2
+  disappearDelay: 2
+  approachSpeed: 3
+  arrivalTolerance: 0.05
   behaviourEnabled: 1
   decisionInterval: {x: 0.55, y: 1.1}
+  testBlockWhenNearTarget: 1
+  testBlockDurationRange: {x: 1, y: 2}
   attackWeight: 0.5
   specialAttackChance: 0.3
   normalAttackRange: 2.2
