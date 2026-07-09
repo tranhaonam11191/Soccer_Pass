@@ -519,8 +519,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerCameraFollow
   player: {fileID: 362223720425694762}
+  enemyManager: {fileID: 711691417}
   smoothTime: 0.15
   rotationSmoothTime: 0.15
+  useCinemachineLockOn: 1
+  lockOnFollowTargetLocalOffset: {x: 0, y: 1, z: 0}
+  enemyFocusOffset: {x: 0, y: 1, z: 0}
+  lockOnAimDamping: 0.15
+  lockOnCameraName: Follow with Lock On Enemy
   localPositionOffset: {x: 0, y: 0, z: 0}
   rotationOffset: {x: 0, y: 0, z: 0, w: 1}
   captureInitialOffset: 1
