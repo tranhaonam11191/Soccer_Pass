@@ -6,18 +6,45 @@ using UnityEngine;
 public sealed class EnemyDifficultySettings
 {
     [SerializeField, Min(0f)] private float enemyAttackInterval = 1.5f;
-    [SerializeField, Min(1)] private int playerAttacksBeforeGuard = 2;
-    [SerializeField, Min(0.01f)] private float guardDuration = 0.65f;
+    [SerializeField, Range(0f, 1f)] private float blockChanceOnPlayerAttack = 0.2f;
+    [SerializeField] private Vector2 blockDurationRange = new Vector2(1f, 2f);
 
     public float EnemyAttackInterval => Mathf.Max(0f, enemyAttackInterval);
-    public int PlayerAttacksBeforeGuard => Mathf.Max(1, playerAttacksBeforeGuard);
-    public float GuardDuration => Mathf.Max(0.01f, guardDuration);
+    public float BlockChanceOnPlayerAttack => Mathf.Clamp01(blockChanceOnPlayerAttack);
+    public float GetBlockDuration()
+    {
+        float min = Mathf.Max(0.01f, Mathf.Min(blockDurationRange.x, blockDurationRange.y));
+        float max = Mathf.Max(min, Mathf.Max(blockDurationRange.x, blockDurationRange.y));
+        return UnityEngine.Random.Range(min, max);
+    }
 
     public void Configure(float attackInterval, int attacksBeforeGuard, float defenceDuration)
     {
         enemyAttackInterval = Mathf.Max(0f, attackInterval);
-        playerAttacksBeforeGuard = Mathf.Max(1, attacksBeforeGuard);
-        guardDuration = Mathf.Max(0.01f, defenceDuration);
+        blockChanceOnPlayerAttack = attacksBeforeGuard <= 0
+            ? 0f
+            : Mathf.Clamp01(1f / attacksBeforeGuard);
+        blockDurationRange = new Vector2(
+            Mathf.Max(0.01f, defenceDuration),
+            Mathf.Max(0.01f, defenceDuration));
+    }
+
+    public void Configure(float attackInterval, float blockChance, float defenceDuration)
+    {
+        enemyAttackInterval = Mathf.Max(0f, attackInterval);
+        blockChanceOnPlayerAttack = Mathf.Clamp01(blockChance);
+        blockDurationRange = new Vector2(
+            Mathf.Max(0.01f, defenceDuration),
+            Mathf.Max(0.01f, defenceDuration));
+    }
+
+    public void Configure(float attackInterval, float blockChance, Vector2 durationRange)
+    {
+        enemyAttackInterval = Mathf.Max(0f, attackInterval);
+        blockChanceOnPlayerAttack = Mathf.Clamp01(blockChance);
+        blockDurationRange = new Vector2(
+            Mathf.Max(0.01f, durationRange.x),
+            Mathf.Max(0.01f, durationRange.y));
     }
 }
 
@@ -45,7 +72,6 @@ public sealed class EnemyManager : MonoBehaviour
     private readonly Dictionary<EnemyBehaviour, float> nextAttackAllowedAt =
         new Dictionary<EnemyBehaviour, float>();
 
-    private int observedPlayerAttacks;
     private PlayerController subscribedPlayer;
     private EnemyBehaviour activeEnemy;
     private bool hasStarted;
@@ -115,7 +141,28 @@ public sealed class EnemyManager : MonoBehaviour
             difficulty = new EnemyDifficultySettings();
 
         difficulty.Configure(enemyAttackInterval, playerAttacksBeforeGuard, guardDuration);
-        observedPlayerAttacks = 0;
+    }
+
+    public void ConfigureDifficulty(
+        float enemyAttackInterval,
+        float blockChanceOnPlayerAttack,
+        float blockDuration)
+    {
+        if (difficulty == null)
+            difficulty = new EnemyDifficultySettings();
+
+        difficulty.Configure(enemyAttackInterval, blockChanceOnPlayerAttack, blockDuration);
+    }
+
+    public void ConfigureDifficulty(
+        float enemyAttackInterval,
+        float blockChanceOnPlayerAttack,
+        Vector2 blockDurationRange)
+    {
+        if (difficulty == null)
+            difficulty = new EnemyDifficultySettings();
+
+        difficulty.Configure(enemyAttackInterval, blockChanceOnPlayerAttack, blockDurationRange);
     }
 
     public void SetMaxConcurrentAttackers(int count)
@@ -252,15 +299,14 @@ public sealed class EnemyManager : MonoBehaviour
 
     public void NotifyPlayerAttack()
     {
-        observedPlayerAttacks++;
-        if (observedPlayerAttacks < GetDifficulty().PlayerAttacksBeforeGuard)
+        EnemyDifficultySettings settings = GetDifficulty();
+        if (UnityEngine.Random.value > settings.BlockChanceOnPlayerAttack)
             return;
 
-        observedPlayerAttacks = 0;
-        EnemyBehaviour defender = FindClosestIdleEnemy();
+        EnemyBehaviour defender = FindClosestGuardCandidate();
 
         if (defender != null)
-            defender.TryGuardFor(GetDifficulty().GuardDuration);
+            defender.TryGuardFor(settings.GetBlockDuration());
     }
 
     private void BindPlayer()
@@ -294,9 +340,9 @@ public sealed class EnemyManager : MonoBehaviour
         NotifyPlayerAttack();
     }
 
-    private EnemyBehaviour FindClosestIdleEnemy()
+    private EnemyBehaviour FindClosestGuardCandidate()
     {
-        if (IsLivingEnemy(activeEnemy) && activeEnemy.CurrentState == HumanActionState.Idle)
+        if (IsGuardCandidate(activeEnemy))
             return activeEnemy;
 
         EnemyBehaviour closest = null;
@@ -313,7 +359,7 @@ public sealed class EnemyManager : MonoBehaviour
                 continue;
             }
 
-            if (!enemy.isActiveAndEnabled || enemy.CurrentState != HumanActionState.Idle)
+            if (!IsGuardCandidate(enemy))
                 continue;
 
             float distance = (enemy.transform.position - origin).sqrMagnitude;
@@ -325,6 +371,18 @@ public sealed class EnemyManager : MonoBehaviour
         }
 
         return closest;
+    }
+
+    private bool IsGuardCandidate(EnemyBehaviour enemy)
+    {
+        if (!IsLivingEnemy(enemy) || player == null)
+            return false;
+
+        if (enemy.CurrentState != HumanActionState.Idle || enemy.IsRecoveringFromKnockdown)
+            return false;
+
+        float allowedDistance = HumanCombatDistance + 0.8f;
+        return HorizontalDistance(enemy.transform.position, player.transform.position) <= allowedDistance;
     }
 
     private void RegisterExistingEnemies()

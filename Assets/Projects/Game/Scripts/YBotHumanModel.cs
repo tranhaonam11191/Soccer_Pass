@@ -48,6 +48,8 @@ public sealed class YBotHumanModel : HumanModel
     [SerializeField] private AnimationClip[] hitAnimations;
     [SerializeField] private AnimationClip[] bodyHitAnimations;
     [SerializeField] private AnimationClip[] headHitAnimations;
+    [SerializeField] private AnimationClip blockAnimation;
+    [SerializeField] private AnimationClip blockReactionAnimation;
     [SerializeField] private AnimationClip deathAnimation;
     [SerializeField] private AvatarMask upperBodyActionMask;
     [SerializeField, Min(0.01f)] private float animationSpeed = 1f;
@@ -76,6 +78,8 @@ public sealed class YBotHumanModel : HumanModel
     private AnimationClip currentClip;
     private AnimationClip currentLoopClip;
     private bool moving;
+    private bool guarding;
+    private bool playingBlockReaction;
     private int nextHitAnimationIndex;
     private int nextHeadHitAnimationIndex;
     private int currentAttackId;
@@ -172,9 +176,25 @@ public sealed class YBotHumanModel : HumanModel
 
     public override void PlayBlock()
     {
-        if (weapon != null && PlayAnimation(weapon.BlockAnimation, false, CompleteAction, -1f, true, true))
+        if (state == PresentationState.Dead)
             return;
 
+        EnsureRuntimeReady();
+        playingBlockReaction = true;
+        state = PresentationState.Reacting;
+
+        if (PlayAnimation(
+                GetBlockReactionAnimation(),
+                false,
+                CompleteBlockReaction,
+                -1f,
+                true,
+                true))
+        {
+            return;
+        }
+
+        playingBlockReaction = false;
         PlayHit();
     }
 
@@ -183,11 +203,18 @@ public sealed class YBotHumanModel : HumanModel
         if (state == PresentationState.Dead)
             return;
 
+        guarding = active;
+        if (playingBlockReaction)
+            return;
+
         if (active && weapon != null && weapon.GuardAnimation != null)
         {
-            PlayAnimation(weapon.GuardAnimation, true, null, -1f, true, true);
+            PlayAnimation(weapon.GuardAnimation, false, null, -1f, true, true, true);
             return;
         }
+
+        if (active && PlayAnimation(GetBlockAnimation(), false, null, -1f, true, true, true))
+            return;
 
         PlayLocomotionAnimation();
     }
@@ -217,6 +244,8 @@ public sealed class YBotHumanModel : HumanModel
     {
         state = PresentationState.Idle;
         moving = false;
+        guarding = false;
+        playingBlockReaction = false;
         nextHitAnimationIndex = 0;
         nextHeadHitAnimationIndex = 0;
         DisableHitColliders();
@@ -224,6 +253,7 @@ public sealed class YBotHumanModel : HumanModel
     }
 
     public override bool IsPlayingHitReaction => state == PresentationState.Reacting;
+    public override bool IsPlayingBlockReaction => playingBlockReaction;
 
     private Animator ResolveAnimator()
     {
@@ -277,6 +307,38 @@ public sealed class YBotHumanModel : HumanModel
             return GetNextHeadHitAnimation();
 
         return GetNextBodyHitAnimation();
+    }
+
+    private AnimationClip GetBlockAnimation()
+    {
+        if (weapon != null && weapon.BlockAnimation != null)
+            return weapon.BlockAnimation;
+
+        return blockAnimation;
+    }
+
+    private AnimationClip GetBlockReactionAnimation()
+    {
+        return blockReactionAnimation != null
+            ? blockReactionAnimation
+            : GetBlockAnimation();
+    }
+
+    private void CompleteBlockReaction()
+    {
+        playingBlockReaction = false;
+
+        if (state == PresentationState.Dead)
+            return;
+
+        if (guarding)
+        {
+            state = PresentationState.Idle;
+            SetGuard(true);
+            return;
+        }
+
+        CompleteAction();
     }
 
     private AnimationClip GetNextBodyHitAnimation()
@@ -784,6 +846,12 @@ public sealed class YBotHumanModel : HumanModel
 
         if (deathAnimation == null)
             deathAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Death.anim", "Death");
+
+        if (blockAnimation == null)
+            blockAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Block.anim", "Block");
+
+        if (blockReactionAnimation == null)
+            blockReactionAnimation = LoadClip("Assets/Projects/Game/Prefabs/Animations/Default/Block2.anim", "Block2");
 
         if (upperBodyActionMask == null)
             upperBodyActionMask = LoadOrCreateUpperBodyMask();

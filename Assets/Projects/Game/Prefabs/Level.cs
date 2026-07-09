@@ -15,6 +15,11 @@ public sealed class Level : MonoBehaviour
     [SerializeField] private bool playOnStart = true;
     [SerializeField, Min(0.01f)] private float playerMoveSpeed = 4f;
 
+    [Header("Enemy difficulty")]
+    [SerializeField, Min(0f)] private float enemyAttackInterval = 1.5f;
+    [SerializeField, Range(0f, 1f)] private float enemyBlockChanceOnPlayerAttack = 0.2f;
+    [SerializeField] private Vector2 enemyBlockDurationRange = new Vector2(1f, 2f);
+
     public event Action<int> StateStarted;
     public event Action Completed;
 
@@ -63,6 +68,7 @@ public sealed class Level : MonoBehaviour
     public void Initialize(EnemyManager manager)
     {
         enemyManager = manager;
+        ApplyEnemyDifficulty();
     }
 
     public void Play()
@@ -115,7 +121,10 @@ public sealed class Level : MonoBehaviour
         CollectCurrentEnemies(state);
 
         if (enemyManager != null)
+        {
+            ApplyEnemyDifficulty();
             enemyManager.SetEnemyGroup(currentEnemies);
+        }
 
         SubscribeCurrentEnemies();
         StateStarted?.Invoke(currentStateIndex);
@@ -171,6 +180,17 @@ public sealed class Level : MonoBehaviour
                 currentEnemies.RemoveAt(i);
             }
         }
+    }
+
+    private void ApplyEnemyDifficulty()
+    {
+        if (enemyManager == null)
+            return;
+
+        enemyManager.ConfigureDifficulty(
+            enemyAttackInterval,
+            enemyBlockChanceOnPlayerAttack,
+            enemyBlockDurationRange);
     }
 
     private void SubscribeCurrentEnemies()

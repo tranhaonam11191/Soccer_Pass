@@ -225,11 +225,11 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             AttackBlocked?.Invoke(source);
             OnAttackBlocked(source);
             humanModel?.PlayBlock();
-            appliedDamage = DefenceDamage;
+            return false;
         }
 
         if (equippedWeapon != null)
-            appliedDamage = equippedWeapon.ModifyIncomingDamage(appliedDamage, wasBlocked);
+            appliedDamage = equippedWeapon.ModifyIncomingDamage(appliedDamage, false);
 
         if (appliedDamage <= 0)
             return false;
@@ -285,9 +285,10 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         if (attacker.CurrentState != HumanActionState.Attacking)
             return false;
 
+        bool willBlock = IsGuarding && attacker.CurrentAttackCanBeBlocked;
         bool damaged = ReceiveAttack(attacker, hitRegion);
         attacker.NotifyColliderAttackResolved(this, damaged);
-        return damaged;
+        return damaged || willBlock;
     }
 
     public bool ReceiveColliderHit(HumanHitCollider hitCollider, HitRegion hitRegion)
@@ -302,9 +303,10 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
         if (attacker.attackHitResolved)
             return false;
 
+        bool willBlock = IsGuarding && attacker.CurrentAttackCanBeBlocked;
         bool damaged = ReceiveAttack(attacker, hitRegion);
         attacker.NotifyColliderAttackResolved(this, damaged);
-        return damaged;
+        return damaged || willBlock;
     }
 
     /// <summary>Restores health. Damage must go through ReceiveAttack or TakeDamage.</summary>
@@ -484,7 +486,10 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
     protected virtual bool CanStartAction()
     {
-        return isActiveAndEnabled && !IsDead && CurrentState == HumanActionState.Idle;
+        return isActiveAndEnabled &&
+            !IsDead &&
+            CurrentState == HumanActionState.Idle &&
+            (humanModel == null || !humanModel.IsPlayingBlockReaction);
     }
 
     protected int ApplyWeaponAttackBonus(int baseDamage)

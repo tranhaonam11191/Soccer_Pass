@@ -34,6 +34,9 @@ MonoBehaviour:
   player: {fileID: 0}
   playOnStart: 1
   playerMoveSpeed: 4
+  enemyAttackInterval: 1.5
+  enemyBlockChanceOnPlayerAttack: 0.2
+  enemyBlockDurationRange: {x: 1, y: 2}
 --- !u!4 &7922322597309684833
 Transform:
   m_ObjectHideFlags: 0

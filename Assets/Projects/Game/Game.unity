@@ -235,8 +235,8 @@ MonoBehaviour:
   targetSwitchAdvantage: 0.1
   difficulty:
     enemyAttackInterval: 1.5
-    playerAttacksBeforeGuard: 2
-    guardDuration: 0.65
+    blockChanceOnPlayerAttack: 0.2
+    blockDurationRange: {x: 1, y: 2}
   player: {fileID: 0}
 --- !u!4 &711691418
 Transform:
@@ -1156,6 +1156,9 @@ MonoBehaviour:
   player: {fileID: 0}
   playOnStart: 1
   playerMoveSpeed: 4
+  enemyAttackInterval: 1.5
+  enemyBlockChanceOnPlayerAttack: 0.2
+  enemyBlockDurationRange: {x: 1, y: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

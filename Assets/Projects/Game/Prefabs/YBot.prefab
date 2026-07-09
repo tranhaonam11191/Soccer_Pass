@@ -57,6 +57,8 @@ MonoBehaviour:
   hitAnimations:
   - {fileID: 7400000, guid: 2c84c555b9b69594a85b4146166714b3, type: 3}
   - {fileID: 7400000, guid: 95e4a5222325ee64c87d9e2f5cd77a03, type: 3}
+  blockAnimation: {fileID: 7400000, guid: 34f69a9482e63074e80b8d042d7f61c1, type: 2}
+  blockReactionAnimation: {fileID: 7400000, guid: 04a6bd0f2f14a2049a95f45c2635882f, type: 2}
   animationSpeed: 1
 --- !u!95 &7398204651284993006
 Animator:

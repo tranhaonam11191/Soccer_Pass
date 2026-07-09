@@ -100,9 +100,7 @@ MonoBehaviour:
   facingLockAfterHit: 0.2
   behaviourEnabled: 1
   decisionInterval: {x: 0.55, y: 1.1}
-  guardDuration: {x: 0.35, y: 0.8}
   attackWeight: 0.5
-  guardWeight: 0.25
   specialAttackChance: 0.3
   normalAttackRange: 2.2
   specialAttackDamage: 2

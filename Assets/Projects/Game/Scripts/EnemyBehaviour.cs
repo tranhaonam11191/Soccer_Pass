@@ -67,11 +67,9 @@ public class EnemyBehaviour : HumanBehaviour
     [Header("Decision loop")]
     [SerializeField] private bool behaviourEnabled = true;
     [SerializeField] private Vector2 decisionInterval = new Vector2(0.55f, 1.1f);
-    [SerializeField] private Vector2 guardDuration = new Vector2(0.35f, 0.8f);
 
     [Header("Action weights")]
     [SerializeField, Min(0f)] private float attackWeight = 0.5f;
-    [SerializeField, Min(0f)] private float guardWeight = 0.25f;
 
     [Header("Attack types")]
     [SerializeField, Range(0f, 1f)] private float specialAttackChance = 0.3f;
@@ -319,6 +317,8 @@ public class EnemyBehaviour : HumanBehaviour
 
     public bool TryGuardFor(float duration)
     {
+        StopApproach();
+
         if (!SetGuard(true))
             return false;
 
@@ -355,23 +355,11 @@ public class EnemyBehaviour : HumanBehaviour
 
     protected virtual void ChooseNextAction()
     {
-        float totalWeight = attackWeight + guardWeight;
-        if (totalWeight <= 0f)
+        if (attackWeight <= 0f)
             return;
 
-        float roll = Random.value * totalWeight;
-
-        if (roll < attackWeight)
-        {
+        if (Random.value <= attackWeight)
             TryManagedAttack();
-            return;
-        }
-
-        roll -= attackWeight;
-        if (roll < guardWeight)
-        {
-            TryGuardFor(RandomInRange(guardDuration));
-        }
     }
 
     protected override void OnActionCompleted(HumanActionState completedAction)
