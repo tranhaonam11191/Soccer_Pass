@@ -35,6 +35,9 @@ public class EnemyBehaviour : HumanBehaviour
         Time.time >= facingLockedUntil;
     protected override bool UsesAutomaticAttackHit =>
         currentAttackType != EnemyAttackType.Charge;
+    protected override bool UsesColliderHitDetectionForCurrentAttack =>
+        currentAttackType != EnemyAttackType.Special &&
+        base.UsesColliderHitDetectionForCurrentAttack;
 
     public override int CurrentAttackDamage =>
         currentAttackType == EnemyAttackType.Charge

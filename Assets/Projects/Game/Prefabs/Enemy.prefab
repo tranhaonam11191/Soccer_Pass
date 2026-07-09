@@ -123,7 +123,7 @@ MonoBehaviour:
   arrivalTolerance: 0.05
   behaviourEnabled: 1
   decisionInterval: {x: 0.55, y: 1.1}
-  testBlockWhenNearTarget: 1
+  testBlockWhenNearTarget: 0
   testBlockDurationRange: {x: 1, y: 2}
   attackWeight: 0.5
   specialAttackChance: 0.3

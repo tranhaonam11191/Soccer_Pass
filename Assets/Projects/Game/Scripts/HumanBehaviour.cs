@@ -107,6 +107,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     protected virtual float CurrentAutomaticHitDelay => Mathf.Max(0f, automaticHitDelay);
     protected virtual bool CanFaceCombatTarget => true;
     protected virtual bool UsesAutomaticAttackHit => true;
+    protected virtual bool UsesColliderHitDetectionForCurrentAttack => useColliderHitDetection;
 
     public event Action<HumanActionState> ActionStarted;
     public event Action<HumanActionState> ActionFinished;
@@ -571,7 +572,7 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
 
         if (useAutomaticAttackHit &&
             UsesAutomaticAttackHit &&
-            !useColliderHitDetection &&
+            !UsesColliderHitDetectionForCurrentAttack &&
             CurrentState == HumanActionState.Attacking &&
             !attackHitResolved &&
             Time.time >= automaticHitAt)
