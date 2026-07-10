@@ -360,6 +360,8 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
             return false;
 
         bool damaged = target.ReceiveAttack(this);
+        if (damaged || (target.IsGuarding && CurrentAttackCanBeBlocked))
+            PlayAttackHitEffect(target);
 
         OnAttackResolved(target, damaged);
         return damaged;
@@ -509,6 +511,45 @@ public abstract class HumanBehaviour : MonoBehaviour, IHumanActions
     protected virtual void OnAttackBlocked(HumanBehaviour source) { }
     protected virtual void OnAttackResolved(HumanBehaviour target, bool damaged) { }
     protected virtual void OnDied(HumanBehaviour killer) { }
+
+    protected void PlayAttackHitEffect(HumanBehaviour target)
+    {
+        if (target == null)
+            return;
+
+        Vector3 sourcePoint = GetImpactCenter();
+        Vector3 targetPoint = target.GetImpactCenter();
+        Vector3 position = (sourcePoint + targetPoint) * 0.5f;
+
+        Vector3 direction = targetPoint - sourcePoint;
+        direction.y = 0f;
+        if (direction.sqrMagnitude <= 0.0001f)
+        {
+            direction = target.transform.position - transform.position;
+            direction.y = 0f;
+        }
+
+        Quaternion rotation = direction.sqrMagnitude > 0.0001f
+            ? Quaternion.LookRotation(direction.normalized, Vector3.up)
+            : transform.rotation;
+
+        VfxManager.Instance.PlayHit(position, rotation);
+    }
+
+    private Vector3 GetImpactCenter()
+    {
+        if (characterController != null)
+            return characterController.bounds.center;
+
+        Collider[] colliders = GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            if (colliders[i] != null && colliders[i].enabled)
+                return colliders[i].bounds.center;
+        }
+
+        return transform.position + Vector3.up;
+    }
 
     protected virtual HumanBehaviour FindAttackTarget()
     {

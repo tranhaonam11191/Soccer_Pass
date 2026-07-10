@@ -539,6 +539,8 @@ public class EnemyBehaviour : HumanBehaviour
         if (!target.ReceiveAttack(this))
             return;
 
+        PlayAttackHitEffect(target);
+
         Vector3 knockbackDirection = offset.sqrMagnitude > 0.0001f
             ? offset.normalized
             : lungeDirection;
