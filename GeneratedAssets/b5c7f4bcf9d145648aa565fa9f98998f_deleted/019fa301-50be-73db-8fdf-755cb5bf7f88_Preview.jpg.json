@@ -1,0 +1,12 @@
+{
+    "asset": "b5c7f4bcf9d145648aa565fa9f98998f",
+    "fileName": "019fa301-50be-73db-8fdf-755cb5bf7f88_Preview.jpg",
+    "prompt": "stone",
+    "negativePrompt": "",
+    "model": "hand-painted-textures-2-0",
+    "modelName": "Hand Painted Textures 2.0",
+    "customSeed": 638734764,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation"
+}

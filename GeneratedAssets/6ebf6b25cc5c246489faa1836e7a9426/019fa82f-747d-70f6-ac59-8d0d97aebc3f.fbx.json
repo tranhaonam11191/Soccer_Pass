@@ -1,0 +1,23 @@
+{
+    "asset": "6ebf6b25cc5c246489faa1836e7a9426",
+    "fileName": "019fa82f-747d-70f6-ac59-8d0d97aebc3f.fbx",
+    "prompt": "tạo texture như trong ảnh cho model reference\n",
+    "negativePrompt": "",
+    "model": "model3d-tripo3-texturing",
+    "modelName": "Tripo 3.0 Texturing",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Texturing",
+    "promptImageReferenceGuid": "312c83fb6374c8b41a237305fcdc166c",
+    "modelReferenceGuid": "e7d4d17eb99140f41bd0d0e4750a6983",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

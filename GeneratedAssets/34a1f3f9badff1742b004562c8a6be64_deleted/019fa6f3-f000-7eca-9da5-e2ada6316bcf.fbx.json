@@ -1,0 +1,23 @@
+{
+    "asset": "34a1f3f9badff1742b004562c8a6be64",
+    "fileName": "019fa6f3-f000-7eca-9da5-e2ada6316bcf.fbx",
+    "prompt": "Tạo model 3d từ image reference ",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "82c7d7a68c391d746867d7b896f4b55e",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

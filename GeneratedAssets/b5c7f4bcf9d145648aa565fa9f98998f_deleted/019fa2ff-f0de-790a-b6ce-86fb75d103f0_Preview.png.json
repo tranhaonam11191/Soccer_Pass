@@ -1,0 +1,12 @@
+{
+    "asset": "b5c7f4bcf9d145648aa565fa9f98998f",
+    "fileName": "019fa2ff-f0de-790a-b6ce-86fb75d103f0_Preview.png",
+    "prompt": "stone",
+    "negativePrompt": "",
+    "model": "gemini-3.1-flash-texture",
+    "modelName": "Gemini 3.1 Nano Banana 2",
+    "customSeed": 683951028,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation"
+}

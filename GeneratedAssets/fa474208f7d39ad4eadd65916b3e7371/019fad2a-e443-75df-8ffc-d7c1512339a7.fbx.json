@@ -1,0 +1,23 @@
+{
+    "asset": "fa474208f7d39ad4eadd65916b3e7371",
+    "fileName": "019fad2a-e443-75df-8ffc-d7c1512339a7.fbx",
+    "prompt": "Tạo model 3d từ ảnh tham chiếu sau, gắn xương đầy đủ để có thể tham animation",
+    "negativePrompt": "",
+    "model": "model3d-tripo3-1",
+    "modelName": "Tripo 3.1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "0fb5cf951ab390c49a5ac2564ebdb7e9",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

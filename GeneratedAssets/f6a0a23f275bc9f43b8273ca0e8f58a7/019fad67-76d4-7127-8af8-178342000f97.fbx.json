@@ -1,0 +1,23 @@
+{
+    "asset": "f6a0a23f275bc9f43b8273ca0e8f58a7",
+    "fileName": "019fad67-76d4-7127-8af8-178342000f97.fbx",
+    "prompt": "sửa lại texture cho giống hình gốc hơn, phía đằng sau áo in chữ Messi và số 10 to ở chính giữa phía sau áo",
+    "negativePrompt": "",
+    "model": "model3d-tripo3-texturing",
+    "modelName": "Tripo 3.0 Texturing",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Texturing",
+    "promptImageReferenceGuid": "0fb5cf951ab390c49a5ac2564ebdb7e9",
+    "modelReferenceGuid": "837a53e580fd87c4cba55673209af5e8",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

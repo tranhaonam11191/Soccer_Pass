@@ -1,0 +1,23 @@
+{
+    "asset": "34a1f3f9badff1742b004562c8a6be64",
+    "fileName": "019fa844-ad58-7a19-8349-6c645cb8917f.glb",
+    "prompt": "tạo model 3d messi, đầy đủ chân tay, phong cách chibi cách điệu\n",
+    "negativePrompt": "",
+    "model": "model3d-tripo3-1",
+    "modelName": "Tripo 3.1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "63c62ecf722cd664c8a104914a5fee7b",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

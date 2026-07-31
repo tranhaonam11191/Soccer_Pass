@@ -1,0 +1,23 @@
+{
+    "asset": "6ebf6b25cc5c246489faa1836e7a9426",
+    "fileName": "019fa825-dabd-7a0a-a5c1-da0e33a68f7e.fbx",
+    "prompt": "",
+    "negativePrompt": "",
+    "model": "model3d-tencent-smarttopology",
+    "modelName": "Hunyuan Polygen 1.5",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Retopology",
+    "promptImageReferenceGuid": "",
+    "modelReferenceGuid": "a5dbf0144af52cd4c95d3320f0d3e2ed",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}

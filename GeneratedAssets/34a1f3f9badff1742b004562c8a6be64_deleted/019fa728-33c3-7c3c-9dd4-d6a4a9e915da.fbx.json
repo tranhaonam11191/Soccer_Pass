@@ -1,0 +1,23 @@
+{
+    "asset": "34a1f3f9badff1742b004562c8a6be64",
+    "fileName": "019fa728-33c3-7c3c-9dd4-d6a4a9e915da.fbx",
+    "prompt": "tạo hình 1 khay đựng cafe như hình tham chiếu ",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p1",
+    "modelName": "Tripo P1",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "e8806e62ce3a7324d96b98dbed61725b",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": -1
+}
