@@ -27,14 +27,7 @@ public class InstantiateEnemy : MonoBehaviour
     /// </summary>
     public void SpawnEnemies()
     {
-        if (enemyPrefab == null)
-        {
-            Debug.LogWarning("InstantiateEnemy: Enemy prefab is not assigned!");
-            return;
-        }
-
-        // Use this object's position if no reference point is set
-        Vector3 center = referencePoint != null ? referencePoint.position : transform.position;
+        Vector3 center = referencePoint.position;
 
         for (int i = 0; i < numberOfEnemies; i++)
         {
