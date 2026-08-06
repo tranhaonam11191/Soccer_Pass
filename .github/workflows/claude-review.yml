@@ -17,6 +17,5 @@ jobs:
     steps:
       - uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # Xóa hoặc ẩn dòng prompt đi để bot hoạt động ở chế độ tương tác chat/tag chuẩn
-          # prompt: "Review this PR for security issues"
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}          
+          prompt: "Review this PR for security issues"
