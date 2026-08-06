@@ -25,16 +25,13 @@ namespace SoccerPass
 
         private void Update()
         {
-            if (soccerBall != null)
-            {
-                // Rotate ball
-                soccerBall.Rotate(Vector3.up * (ballRotationSpeed * Time.deltaTime), Space.World);
-                soccerBall.Rotate(Vector3.right * (ballRotationSpeed * 0.5f * Time.deltaTime), Space.Self);
+            // Rotate ball
+            soccerBall.Rotate(Vector3.up * (ballRotationSpeed * Time.deltaTime), Space.World);
+            soccerBall.Rotate(Vector3.right * (ballRotationSpeed * 0.5f * Time.deltaTime), Space.Self);
 
-                // Subtle float animation
-                float newY = initialBallPos.y + Mathf.Sin(Time.time * floatSpeed) * floatAmplitude;
-                soccerBall.localPosition = new Vector3(initialBallPos.x, newY, initialBallPos.z);
-            }
+            // Subtle float animation
+            float newY = initialBallPos.y + Mathf.Sin(Time.time * floatSpeed) * floatAmplitude;
+            soccerBall.localPosition = new Vector3(initialBallPos.x, newY, initialBallPos.z);
         }
     }
 }
