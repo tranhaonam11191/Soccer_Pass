@@ -18,6 +18,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           config.model: "gemini/gemini-3.5-flash-latest"
           config.fallback_models: '["gemini/gemini-2.5-flash"]'
+          config.custom_model_max_tokens: "32000"
           GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           config.ai_timeout: "300"
           github_action_config.auto_review: "true"
