@@ -16,8 +16,11 @@ public class InstantiateEnemy : MonoBehaviour
     [Tooltip("Reference transform for spawn center. Uses this object's position if null.")]
     public Transform referencePoint;
 
+    public GameObject obj;
+
     void Start()
     {
+        obj.SetActive(false);
         SpawnEnemies();
     }
 
