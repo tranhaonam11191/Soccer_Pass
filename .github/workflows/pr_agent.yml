@@ -18,7 +18,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_KEY }} # Lưu ý tên biến đổi thành ANTHROPIC_KEY thay vì GROQ_API_KEY
-          config.model: "anthropic/claude-3-5-sonnet-20241022" # Dùng bản Sonnet mới nhất, thông minh và tiết kiệm
+          config.model: "anthropic/claude-3-5-sonnet-20240620" # Dùng bản Sonnet mới nhất, thông minh và tiết kiệm
           config.fallback_models: '["anthropic/claude-3-haiku-20240307"]'
           config.custom_model_max_tokens: "200000" # Khắc phục triệt để lỗi sập MAX_TOKENS
           github_action_config.auto_review: "true"
