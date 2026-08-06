@@ -17,10 +17,12 @@ public class InstantiateEnemy : MonoBehaviour
     public Transform referencePoint;
 
     public GameObject obj;
+    public GameObject obj2;
 
     void Start()
     {
         obj.SetActive(false);
+        obj2.SetActive(false);
         SpawnEnemies();
     }
 
