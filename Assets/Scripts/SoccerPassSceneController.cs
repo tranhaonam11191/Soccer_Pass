@@ -15,17 +15,17 @@ namespace SoccerPass
 
         private void Start()
         {
-            if (soccerBall != null)
+            if (soccerBall == null)
             {
                 initialBallPos = soccerBall.localPosition;
             }
-
-            ballTrail.emitting = true;
+            if (ballTrail == null)
+                ballTrail.emitting = true;
         }
 
         private void Update()
         {
-            if (soccerBall != null)
+            if (soccerBall == null)
             {
                 // Rotate ball
                 soccerBall.Rotate(Vector3.up * (ballRotationSpeed * Time.deltaTime), Space.World);
