@@ -7,34 +7,15 @@ on:
     types: [created]
 
 jobs:
-  pr_agent_automatic:
-    if: ${{ github.event.sender.type != 'Bot' && github.event_name == 'pull_request' }}
+  pr_agent:
+    if: ${{ github.event.sender.type != 'Bot' }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
       contents: write
     steps:
-      - name: PR Agent action step (Automatic Review)
-        uses: the-pr-agent/pr-agent@main
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          config.model: "groq/llama-3.3-70b-versatile"
-          config.fallback_models: '["groq/llama-3.1-8b-instant"]'
-          github_action_config.auto_review: "true"
-          github_action_config.auto_describe: "true"
-          github_action_config.auto_improve: "true"
-
-  pr_agent_command:
-    if: ${{ github.event.sender.type != 'Bot' && github.event_name == 'issue_comment' && contains(github.event.comment.body, '/') }}
-    runs-on: ubuntu-latest
-    permissions:
-      issues: write
-      pull-requests: write
-      contents: write
-    steps:
-      - name: PR Agent action step (Command Handling)
+      - name: PR Agent action step
         uses: the-pr-agent/pr-agent@main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
