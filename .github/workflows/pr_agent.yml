@@ -1,4 +1,4 @@
-name: PR Agent (Gemini)
+name: PR Agent
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
@@ -16,15 +16,9 @@ jobs:
         uses: the-pr-agent/pr-agent@main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          config.model: "gemini/gemini-1.5-flash"
-          config.fallback_models: '["gemini/gemini-1.5-flash"]'
-          config.custom_model_max_tokens: "32000"
-          
-          # Bắt buộc khai báo 2 dòng này để LiteLLM không dùng nhầm endpoint
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          
-          config.ai_timeout: "300"
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          config.model: "groq/llama-3.3-70b-versatile"
+          config.fallback_models: '["groq/llama-3.1-8b-instant"]'
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "true"
           github_action_config.auto_improve: "true"
