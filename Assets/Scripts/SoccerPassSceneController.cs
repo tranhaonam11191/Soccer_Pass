@@ -15,6 +15,7 @@ namespace SoccerPass
 
         private void Start()
         {
+            return;
             if (soccerBall == null)
             {
                 initialBallPos = soccerBall.localPosition;
