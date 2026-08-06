@@ -25,6 +25,7 @@ namespace SoccerPass
 
         private void Update()
         {
+            return;
             // Rotate ball
             soccerBall.Rotate(Vector3.up * (ballRotationSpeed * Time.deltaTime), Space.World);
             soccerBall.Rotate(Vector3.right * (ballRotationSpeed * 0.5f * Time.deltaTime), Space.Self);
