@@ -16,8 +16,8 @@ namespace SoccerPass
 
         private void Start()
         {
-            soccerBall = null;
-            bbb
+            soccerBall = null
+            ddd
             if (soccerBall == null)
             {
                 initialBallPos = soccerBall.localPosition;
