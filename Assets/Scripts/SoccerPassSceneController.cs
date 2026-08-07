@@ -15,11 +15,7 @@ namespace SoccerPass
         public GameObject objNull;
 
         private void Start()
-        {
-            soccerBall = null;
-            objNull = null;
-
-
+        {            
             if (soccerBall == null)
             {
                 initialBallPos = soccerBall.localPosition;
