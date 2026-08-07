@@ -17,10 +17,10 @@ namespace SoccerPass
         private void Start()
         {
             soccerBall = null
-            ddd
+            
             if (soccerBall == null)
             {
-                initialBallPos = soccerBall.localPosition;
+                initialBallPos = soccerBall.localPosition
             }
             ballTrail.emitting = true;
         }
