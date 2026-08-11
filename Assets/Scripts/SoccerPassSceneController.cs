@@ -24,7 +24,10 @@ namespace SoccerPass
             {
                 initialBallPos = soccerBall.localPosition;
             }
-            ballTrail.emitting = true;
+            if (ballTrail != null)
+            {
+                ballTrail.emitting = true;
+            }            
         }
 
         private void Update()
