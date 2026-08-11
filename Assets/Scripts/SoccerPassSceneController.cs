@@ -14,10 +14,7 @@ namespace SoccerPass
         private Vector3 initialBallPos;       
 
         private void Start()
-        {
-            soccerBall = null;            
-
-
+        {                     
             if (soccerBall != null)
             {
                 initialBallPos = soccerBall.localPosition;
