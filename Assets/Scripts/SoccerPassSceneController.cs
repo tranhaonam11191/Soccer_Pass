@@ -27,7 +27,7 @@ namespace SoccerPass
             if (ballTrail != null)
             {
                 ballTrail.emitting = true;
-            }            
+            }
         }
 
         private void Update()
@@ -41,9 +41,11 @@ namespace SoccerPass
                 // Subtle float animation
                 float newY = initialBallPos.y + Mathf.Sin(Time.time * floatSpeed) * floatAmplitude;
                 soccerBall.localPosition = new Vector3(initialBallPos.x, newY, initialBallPos.z);
-            }                
-
-            objNull.transform.position += Vector3.one * Time.deltaTime;
+            }
+            if (objNull != null)
+            {
+                objNull.transform.position += Vector3.one * Time.deltaTime;
+            }
         }
     }
 }
