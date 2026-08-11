@@ -20,7 +20,7 @@ namespace SoccerPass
             objNull = null;
 
 
-            if (soccerBall == null)
+            if (soccerBall != null)
             {
                 initialBallPos = soccerBall.localPosition;
             }
