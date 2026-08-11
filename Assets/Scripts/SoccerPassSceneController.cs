@@ -11,13 +11,11 @@ namespace SoccerPass
         public float floatAmplitude = 0.15f;
         public float floatSpeed = 2f;
 
-        private Vector3 initialBallPos;
-        public GameObject objNull;
+        private Vector3 initialBallPos;       
 
         private void Start()
         {
-            soccerBall = null;
-            objNull = null;
+            soccerBall = null;            
 
 
             if (soccerBall != null)
@@ -41,11 +39,7 @@ namespace SoccerPass
                 // Subtle float animation
                 float newY = initialBallPos.y + Mathf.Sin(Time.time * floatSpeed) * floatAmplitude;
                 soccerBall.localPosition = new Vector3(initialBallPos.x, newY, initialBallPos.z);
-            }
-            if (objNull != null)
-            {
-                objNull.transform.position += Vector3.one * Time.deltaTime;
-            }
+            }            
         }
     }
 }
