@@ -11,14 +11,20 @@ namespace SoccerPass
         public float floatAmplitude = 0.15f;
         public float floatSpeed = 2f;
 
-        private Vector3 initialBallPos;       
+        private Vector3 initialBallPos;
+
+        Vector3 defaultValue = Vector3.one;
 
         private void Start()
-        {                     
+        {
             if (soccerBall != null)
             {
                 initialBallPos = soccerBall.localPosition;
             }
+            else
+            {
+                initialBallPos = defaultValue;
+            }    
             if (ballTrail != null)
             {
                 ballTrail.emitting = true;
