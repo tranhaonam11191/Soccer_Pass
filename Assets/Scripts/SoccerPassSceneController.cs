@@ -7,37 +7,42 @@ namespace SoccerPass
         [Header("Ball & Trail Controls")]
         public Transform soccerBall;
         public TrailRenderer ballTrail;
-        public float ballRotationSpeed = 360f;
-        public float floatAmplitude = 0.15f;
-        public float floatSpeed = 2f;
+        public float BallRotationSpeed = 360f;
+        public float FloatAmplitude = 0.15f;
+        public float FloatSpeed = 2f;
 
-        private Vector3 initialBallPos;
-        public GameObject objNull;
+        private Vector3 _initialBallPos;
+
+        Vector3 DefaultValue = Vector3.one;
 
         private void Start()
         {
-            soccerBall = null;
-            objNull = null;
-
-
-            if (soccerBall == null)
+            if (soccerBall != null)
             {
-                initialBallPos = soccerBall.localPosition;
+                _initialBallPos = soccerBall.localPosition;
             }
-            ballTrail.emitting = true;
+            else
+            {
+                _initialBallPos = DefaultValue;
+            }    
+            if (ballTrail != null)
+            {
+                ballTrail.emitting = true;
+            }
         }
 
         private void Update()
-        {            
-            // Rotate ball
-            soccerBall.Rotate(Vector3.up * (ballRotationSpeed * Time.deltaTime), Space.World);
-            soccerBall.Rotate(Vector3.right * (ballRotationSpeed * 0.5f * Time.deltaTime), Space.Self);
+        {
+            if (soccerBall != null)
+            {
+                // Rotate ball
+                soccerBall.Rotate(Vector3.up * (BallRotationSpeed * Time.deltaTime), Space.World);
+                soccerBall.Rotate(Vector3.right * (BallRotationSpeed * 0.5f * Time.deltaTime), Space.Self);
 
-            // Subtle float animation
-            float newY = initialBallPos.y + Mathf.Sin(Time.time * floatSpeed) * floatAmplitude;
-            soccerBall.localPosition = new Vector3(initialBallPos.x, newY, initialBallPos.z);
-
-            objNull.transform.position += Vector3.one * Time.deltaTime;
+                // Subtle float animation
+                float newY = _initialBallPos.y + Mathf.Sin(Time.time * FloatSpeed) * FloatAmplitude;
+                soccerBall.localPosition = new Vector3(_initialBallPos.x, newY, _initialBallPos.z);
+            }            
         }
     }
 }
